@@ -1,0 +1,420 @@
+/* Standalone Wooden Cabin host page layout, animated pets, custom-art drawer & leave notice */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #231710;
+  font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  user-select: none;
+}
+
+#stage-root {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+/* Top-left compact standalone pill bar (stays clear of top-right #cabin-hud) */
+.cabin-standalone-bar {
+  position: fixed;
+  top: 12px;
+  left: 14px;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 13px;
+  background: var(--wood, #2c1d16f5);
+  border: 1px solid var(--line, #e2b67573);
+  box-shadow: inset 0 1px #ffe2a428, 0 6px 16px #160c0775;
+  pointer-events: auto;
+}
+
+.cabin-standalone-bar button {
+  min-height: 32px;
+  padding: 5px 10px;
+}
+
+#cabin-arrival {
+  position: absolute;
+  left: 2px;
+  top: calc(100% + 5px);
+  padding: 4px 9px;
+  background: #302037eb;
+  border: 1px solid #dcb0ef8a;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #f4ddff;
+  white-space: nowrap;
+}
+
+/* Pets layer sits above blocks (z=6) and portal (z=7), below bed blanket/effects (z=24-25) & UI (z=45) */
+#cabin-pets {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.cabin-pet {
+  position: absolute;
+  width: 92px;
+  height: 92px;
+  transform: translate(-50%, -100%);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  will-change: left, top, transform;
+}
+
+.cabin-pet.dragging {
+  cursor: grabbing;
+  z-index: 22;
+}
+
+.cabin-pet-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 58px;
+  height: 12px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(18, 9, 4, 0.55) 0%, rgba(18, 9, 4, 0) 74%);
+  transition: transform 140ms ease, opacity 140ms ease;
+  pointer-events: none;
+}
+
+.cabin-pet.airborne .cabin-pet-shadow,
+.cabin-pet.dragging .cabin-pet-shadow {
+  transform: translateX(-50%) scale(0.55);
+  opacity: 0.38;
+}
+
+.cabin-pet-body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 90%;
+  transition: transform 160ms ease;
+}
+
+.cabin-pet[data-face="-1"] .cabin-pet-body {
+  transform: scaleX(-1);
+}
+
+.cabin-pet-fallback, .cabin-figure {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cabin-figure:not(.ready) {
+  opacity: 0;
+}
+
+.cabin-pet[data-art="loading"] .cabin-pet-fallback {
+  visibility: hidden;
+}
+
+.cabin-pet[data-art="loading"] .cabin-pet-body {
+  background: radial-gradient(ellipse closest-side, #fce6ff 0%, #d596ffad 35%, transparent 100%);
+}
+
+.cabin-figure iframe {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  border: none;
+  transform-origin: 0 0;
+}
+
+.cabin-pet.walking :is(.cabin-pet-svg, .cabin-figure) {
+  animation: cabin-pet-walk 320ms ease-in-out infinite alternate;
+}
+
+.cabin-pet.running :is(.cabin-pet-svg, .cabin-figure) {
+  animation: cabin-pet-walk 200ms ease-in-out infinite alternate;
+}
+
+.cabin-pet.dragging :is(.cabin-pet-svg, .cabin-figure) {
+  animation: cabin-pet-dangle 480ms ease-in-out infinite alternate;
+}
+
+.cabin-pet[data-pose="sit"] .cabin-pet-svg {
+  transform: translateY(7px) scaleY(0.92);
+}
+
+.cabin-pet[data-pose="sleep"] {
+  transform: translate(-50%, -100%) var(--cabin-bed-pose, scale(.6));
+}
+
+.cabin-pet[data-pose="sleep"] .cabin-pet-shadow {
+  opacity: 0;
+}
+
+.cabin-pet[data-pose="sleep"] :is(.cabin-pet-svg, .cabin-figure) {
+  animation: cabin-pet-breathe 2.6s ease-in-out infinite alternate;
+}
+
+.cabin-pet-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 3px 5px rgba(24, 12, 6, 0.38));
+}
+
+.cabin-pet-tag {
+  position: absolute;
+  left: 50%;
+  bottom: -18px;
+  transform: translateX(-50%);
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(34, 21, 14, 0.86);
+  border: 1px solid rgba(226, 182, 117, 0.45);
+  color: #ffefd2;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 150ms ease;
+  pointer-events: none;
+}
+
+.cabin-pet:not([data-pose="sleep"]):hover .cabin-pet-tag,
+.cabin-pet.dragging .cabin-pet-tag {
+  opacity: 1;
+}
+
+/* Speech bubbles (reuses .stage-bubble class respected by cabin-world.js) */
+.stage-bubble {
+  position: fixed;
+  z-index: 32;
+  transform: translate(-50%, -100%);
+  max-width: min(240px, 65vw);
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: rgba(255, 249, 238, 0.96);
+  border: 1.5px solid rgba(169, 120, 78, 0.72);
+  box-shadow: 0 6px 18px rgba(22, 10, 4, 0.34);
+  color: #3a2315;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  pointer-events: none;
+  animation: cabin-bubble-pop 180ms cubic-bezier(.22, 1.35, .36, 1);
+}
+
+.stage-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: rgba(255, 249, 238, 0.96);
+}
+
+/* Custom-art drawer */
+.cabin-art-drawer {
+  top: 66px;
+  left: 14px;
+  right: auto;
+  width: min(560px, calc(100vw - 28px));
+  max-height: calc(100vh - 140px);
+}
+
+.cabin-art-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(152px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.cabin-art-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(28, 18, 14, 0.84);
+  border: 1px solid rgba(226, 182, 117, 0.34);
+}
+
+.cabin-art-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: #ffefd2;
+}
+
+.cabin-art-thumb {
+  width: 100%;
+  height: 60px;
+  border-radius: 7px;
+  background: rgba(16, 10, 8, 0.75);
+  border: 1px dashed rgba(226, 182, 117, 0.3);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 11px;
+  color: #c8a882;
+}
+
+.cabin-art-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.cabin-art-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.cabin-art-actions button {
+  flex: 1;
+  min-height: 28px;
+  padding: 3px 6px;
+  font-size: 11.5px;
+}
+
+.cabin-art-status {
+  margin: 10px 0 0;
+  min-height: 18px;
+  font-size: 12px;
+  color: #fde68a;
+}
+
+/* Leave overlay */
+.cabin-leave-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 45%, rgba(68, 28, 122, 0.72), rgba(16, 10, 26, 0.92));
+  backdrop-filter: blur(10px);
+}
+
+.cabin-leave-overlay[hidden] {
+  display: none;
+}
+
+.cabin-leave-card {
+  width: min(420px, 100%);
+  padding: 26px 24px 22px;
+  border-radius: 20px;
+  text-align: center;
+  background: linear-gradient(160deg, rgba(44, 29, 22, 0.96), rgba(32, 18, 48, 0.96));
+  border: 1px solid rgba(216, 180, 254, 0.45);
+  box-shadow: 0 20px 48px rgba(8, 4, 18, 0.65);
+  color: #ffefd2;
+}
+
+.cabin-leave-icon {
+  font-size: 38px;
+  margin-bottom: 6px;
+}
+
+.cabin-leave-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: #faf5ff;
+}
+
+.cabin-leave-card p {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: #e2d4f0;
+}
+
+.cabin-leave-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cabin-leave-actions button {
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(226, 182, 117, 0.52);
+  background: #4b3024;
+  color: #ffedcb;
+  font: 600 13.5px/1.3 inherit;
+  cursor: pointer;
+}
+
+.cabin-leave-actions button.primary {
+  background: linear-gradient(135deg, #7e22ce, #a855f7);
+  border-color: #d8b4fe;
+  color: #fff;
+}
+
+.cabin-leave-actions button:hover {
+  filter: brightness(1.08);
+}
+
+@keyframes cabin-pet-walk {
+  0% { transform: translateY(0) rotate(-3deg); }
+  100% { transform: translateY(-6px) rotate(3deg); }
+}
+
+@keyframes cabin-pet-dangle {
+  0% { transform: rotate(-6deg) scale(1.04, 0.97); }
+  100% { transform: rotate(6deg) scale(0.98, 1.04); }
+}
+
+@keyframes cabin-pet-breathe {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.025, 1.012); }
+}
+
+@keyframes cabin-bubble-pop {
+  0% { opacity: 0; transform: translate(-50%, -90%) scale(0.86); }
+  100% { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+}
+
+@media (max-width: 1150px) {
+  #cabin-arrival {
+    top: auto;
+    bottom: calc(100% + 5px);
+  }
+  .cabin-standalone-bar {
+    top: auto;
+    bottom: 66px;
+    left: 10px;
+  }
+  .cabin-art-drawer {
+    top: auto;
+    bottom: 120px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cabin-figure,
+  .cabin-pet-svg,
+  .stage-bubble {
+    animation: none !important;
+  }
+}

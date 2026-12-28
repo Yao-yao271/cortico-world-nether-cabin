@@ -1,0 +1,217 @@
+/* Coopanion WebUI panel styling for cortico-world-nether-cabin */
+.nc-world {
+  --nc-accent: #7e22ce;
+  --nc-accent-hover: #6b21a8;
+  --nc-soft: #f3e8ff;
+  --nc-label: #6b21a8;
+  --nc-surface: #ffffff;
+  --nc-text: #271e38;
+  --nc-muted: #655b78;
+  --nc-edge: #e4dcee;
+  --nc-bg: linear-gradient(120deg, #f5ecff 0%, #fff6ea 62%, #f4e8ff 100%);
+  --nc-dot: #168768;
+  width: 100%;
+  max-width: 880px;
+  font: 14px/1.55 var(--sans, system-ui, sans-serif);
+  color: var(--nc-text);
+}
+
+:root[data-color-mode="dark"] .nc-world {
+  --nc-accent: #9333ea;
+  --nc-accent-hover: #a855f7;
+  --nc-soft: #35244d;
+  --nc-label: #d8b4fe;
+  --nc-surface: #241f31;
+  --nc-text: #f5f3ff;
+  --nc-muted: #bdb4cf;
+  --nc-edge: #3e3552;
+  --nc-bg: linear-gradient(120deg, #2d1d47 0%, #31231b 62%, #291c3e 100%);
+  --nc-dot: #63ddba;
+}
+
+.nc-world * {
+  box-sizing: border-box;
+}
+
+.nc-world [hidden],
+.nc-world .nc-feedback:empty {
+  display: none !important;
+}
+
+.nc-world .nc-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 22px 26px;
+  border-radius: 18px;
+  background: var(--nc-bg);
+  border: 1px solid var(--nc-edge);
+}
+
+.nc-world .nc-intro {
+  flex: 1;
+  min-width: 0;
+}
+
+.nc-world .nc-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.nc-world .nc-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-weight: 600;
+  background: var(--nc-soft);
+  color: var(--nc-label);
+}
+
+.nc-world .nc-status {
+  color: var(--nc-muted);
+}
+
+.nc-world .nc-status::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 1px;
+  background: #d97706;
+}
+
+.nc-world[data-active="true"] .nc-status::before {
+  background: var(--nc-dot);
+}
+
+.nc-world .nc-title {
+  margin: 8px 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--nc-text);
+}
+
+.nc-world .nc-subtitle {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--nc-muted);
+}
+
+.nc-world .nc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.nc-world button {
+  padding: 9px 15px;
+  border-radius: 10px;
+  border: 1px solid var(--nc-edge);
+  background: var(--nc-surface);
+  color: var(--nc-text);
+  font: 600 13.5px/1.3 inherit;
+  cursor: pointer;
+}
+
+.nc-world button:hover:not(:disabled) {
+  background: var(--nc-soft);
+  color: var(--nc-label);
+  border-color: var(--nc-label);
+}
+
+.nc-world button.nc-primary {
+  background: var(--nc-accent);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(126, 34, 206, 0.28);
+}
+
+.nc-world button.nc-primary:hover:not(:disabled) {
+  background: var(--nc-accent-hover);
+  color: #ffffff;
+  border-color: transparent;
+}
+
+.nc-world button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nc-world .nc-art {
+  width: 92px;
+  flex: none;
+  filter: drop-shadow(0 6px 14px rgba(126, 34, 206, 0.35));
+}
+
+.nc-world .nc-art svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.nc-world .nc-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.nc-world .nc-metric {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--nc-surface);
+  border: 1px solid var(--nc-edge);
+  display: grid;
+  gap: 4px;
+}
+
+.nc-world .nc-metric-wide {
+  grid-column: span 2;
+}
+
+.nc-world .nc-metric small {
+  font-size: 12px;
+  color: var(--nc-muted);
+}
+
+.nc-world .nc-metric strong {
+  font-size: 16px;
+  color: var(--nc-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.nc-world .nc-url {
+  font: 600 13px/1.4 ui-monospace, Consolas, monospace;
+  color: var(--nc-label);
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.nc-world .nc-url[href]:hover {
+  text-decoration: underline;
+}
+
+.nc-world .nc-feedback {
+  margin: 10px 4px 0;
+  font-size: 13px;
+  color: var(--nc-label);
+}
+
+@media (max-width: 560px) {
+  .nc-world .nc-banner {
+    padding: 18px;
+  }
+  .nc-world .nc-art {
+    display: none;
+  }
+  .nc-world .nc-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .nc-world .nc-metric-wide {
+    grid-column: 1 / -1;
+  }
+}

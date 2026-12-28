@@ -1,0 +1,836 @@
+// Standalone Wooden Cabin page controller: mounts createCabinWorld, renders animated
+// solo/duo SVG pets with drag-and-drop & speech bubbles, manages custom art & SFX.
+import { createCabinWorld } from './cabin-world.js';
+import { mountCabinFigure } from './cabin-figure.js';
+import { CUSTOM_ART_SLOTS, CUSTOM_ART_LABELS, customArtUrl } from './custom-art.js';
+import { createSfx } from './sound.js';
+
+const FLOOR_HEIGHT = 64;
+const PET_W = 88;
+const PET_H = 88;
+const PAT_LINES = {
+  host: ['喵呜～摸摸头好舒服！', '呼噜呼噜～一起搭房子吧！', '嘿嘿，今天想盖什么呀？'],
+  guest: ['呜噜～拍拍小尾巴！', '泡泡冒出来啦～', '我想去蹦黏液块！'],
+};
+
+const token = document.querySelector('meta[name="cabin-token"]')?.getAttribute('content') || '';
+const stageRoot = document.getElementById('stage-root');
+const petsRoot = document.getElementById('cabin-pets');
+const btnDuo = document.getElementById('btn-toggle-duo');
+const arrival = document.getElementById('cabin-arrival');
+const btnArt = document.getElementById('btn-custom-art');
+const btnSound = document.getElementById('btn-sound');
+const artDrawer = document.getElementById('cabin-art-drawer');
+const artGrid = document.getElementById('cabin-art-grid');
+const artStatus = document.getElementById('cabin-art-status');
+const artInput = document.getElementById('cabin-art-input');
+const btnArtClose = document.getElementById('btn-art-close');
+const leaveOverlay = document.getElementById('cabin-leave-overlay');
+const btnReenter = document.getElementById('btn-reenter');
+const btnClosePage = document.getElementById('btn-close-page');
+
+const sfx = createSfx({ storageKey: 'nether-cabin.sound.v1', volume: 0.55 });
+let audioUnlocked = false;
+function unlockAudio() {
+  if (audioUnlocked) return;
+  audioUnlocked = true;
+  sfx.unlock();
+}
+window.addEventListener('pointerdown', unlockAudio, { passive: true });
+window.addEventListener('keydown', unlockAudio, { passive: true });
+
+let visit;
+let source;
+function authHeaders(extra = {}) {
+  return { Authorization: `Bearer ${token}`, ...(visit !== undefined && { 'x-cabin-visit': String(visit) }), ...extra };
+}
+
+async function apiJson(url, options = {}) {
+  const res = await fetch(url, {
+    ...options,
+    headers: authHeaders(options.headers || {}),
+  });
+  const data = await res.json().catch(() => ({ ok: false, reason: `HTTP ${res.status}` }));
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.reason || `请求失败（HTTP ${res.status}）`);
+  }
+  return data;
+}
+
+function kittenSvg(expr = 'stand', gaze = null, face = 1) {
+  const gx = gaze ? Math.max(-2.5, Math.min(2.5, gaze.x * (face < 0 ? -1 : 1) * 2.5)) : 0;
+  const gy = gaze ? Math.max(-2, Math.min(2, gaze.y * 2)) : 0;
+  let eyes = `
+    <ellipse cx="${37 + gx}" cy="${47 + gy}" rx="4.2" ry="5.4" fill="#3a285a"/>
+    <ellipse cx="${61 + gx}" cy="${47 + gy}" rx="4.2" ry="5.4" fill="#3a285a"/>
+    <circle cx="${35.5 + gx}" cy="${45 + gy}" r="1.8" fill="#ffffff"/>
+    <circle cx="${59.5 + gx}" cy="${45 + gy}" r="1.8" fill="#ffffff"/>`;
+  if (expr === 'sleep' || expr === 'yawn') {
+    eyes = `
+      <path d="M32 48 Q37 52 42 48" stroke="#473366" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <path d="M56 48 Q61 52 66 48" stroke="#473366" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
+  } else if (expr === 'sad') {
+    eyes = `
+      <ellipse cx="${37 + gx}" cy="${48 + gy}" rx="4" ry="4.6" fill="#3a285a"/>
+      <ellipse cx="${61 + gx}" cy="${48 + gy}" rx="4" ry="4.6" fill="#3a285a"/>
+      <circle cx="${35.5 + gx}" cy="${46.5 + gy}" r="1.6" fill="#ffffff"/>
+      <circle cx="${59.5 + gx}" cy="${46.5 + gy}" r="1.6" fill="#ffffff"/>
+      <path d="M32 42 L42 44 M66 42 L56 44" stroke="#5c3e66" stroke-width="2" stroke-linecap="round"/>`;
+  } else if (expr === 'happy') {
+    eyes = `
+      <path d="M32 48 Q37 42 42 48" stroke="#473366" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+      <path d="M56 48 Q61 42 66 48" stroke="#473366" stroke-width="2.8" fill="none" stroke-linecap="round"/>`;
+  } else if (expr === 'wink') {
+    eyes = `
+      <ellipse cx="${37 + gx}" cy="${47 + gy}" rx="4.2" ry="5.4" fill="#3a285a"/>
+      <circle cx="${35.5 + gx}" cy="${45 + gy}" r="1.8" fill="#ffffff"/>
+      <path d="M56 47 Q61 42 66 47" stroke="#473366" stroke-width="2.8" fill="none" stroke-linecap="round"/>`;
+  } else if (expr === 'love') {
+    eyes = `
+      <path d="M37 51 C33 48 31 44 34 42 C36 41 37 43 37 44 C37 43 38 41 40 42 C43 44 41 48 37 51Z" fill="#f472b6"/>
+      <path d="M61 51 C57 48 55 44 58 42 C60 41 61 43 61 44 C61 43 62 41 64 42 C67 44 65 48 61 51Z" fill="#f472b6"/>`;
+  } else if (expr === 'surprised') {
+    eyes = `
+      <circle cx="37" cy="47" r="5.6" fill="#3a285a"/>
+      <circle cx="61" cy="47" r="5.6" fill="#3a285a"/>
+      <circle cx="35.5" cy="44.8" r="2.1" fill="#ffffff"/>
+      <circle cx="59.5" cy="44.8" r="2.1" fill="#ffffff"/>`;
+  }
+  const mouth = expr === 'surprised' || expr === 'yawn'
+    ? '<ellipse cx="49" cy="56.5" rx="3" ry="3.6" fill="#865268"/>'
+    : expr === 'sad'
+      ? '<path d="M44 57 Q49 53.5 54 57" stroke="#5c3e66" stroke-width="2.1" fill="none" stroke-linecap="round"/>'
+      : '<path d="M44 55 Q46.5 58.5 49 54.5 Q51.5 58.5 54 55" stroke="#5c3e66" stroke-width="2.1" fill="none" stroke-linecap="round"/>';
+  return `<svg class="cabin-pet-svg" viewBox="0 0 96 96" aria-hidden="true">
+    <!-- Tail -->
+    <path d="M23 76 C10 74 8 56 17 53 C24 51 22 61 18 62 C16 63 17 69 27 68" fill="#c7b2f2" stroke="#533d72" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- Body -->
+    <ellipse cx="48" cy="70" rx="23" ry="18" fill="#fffaf2" stroke="#533d72" stroke-width="2.4"/>
+    <ellipse cx="38" cy="83" rx="6.5" ry="4.5" fill="#fffaf2" stroke="#533d72" stroke-width="2.2"/>
+    <ellipse cx="58" cy="83" rx="6.5" ry="4.5" fill="#fffaf2" stroke="#533d72" stroke-width="2.2"/>
+    <!-- Head & Ears -->
+    <path d="M24 38 Q22 18 32 13 Q39 14 45 25 Q53 23 60 26 Q69 13 74 16 Q79 25 74 42 C80 61 65 70 49 69 C30 68 18 57 24 38Z" fill="#fffaf2" stroke="#533d72" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M24 38 Q23 19 32 14 Q39 15 44 26 Q51 24 56 27 C55 34 49 38 41 37 C32 36 29 46 23 44Z" fill="#d7c2fc"/>
+    <path d="M28 32 Q28 21 33 19 Q36 20 39 27Z" fill="#ffb8ce"/>
+    <path d="M65 29 Q70 21 73 22 Q74 27 71 35Z" fill="#ffb8ce"/>
+    <!-- Cheeks & Face -->
+    <ellipse cx="29" cy="54" rx="5.5" ry="3.2" fill="#ffb3c6" opacity="0.85"/>
+    <ellipse cx="69" cy="54" rx="5.5" ry="3.2" fill="#ffb3c6" opacity="0.85"/>
+    ${eyes}
+    <polygon points="47,51 51,51 49,53.5" fill="#a25c7a"/>
+    ${mouth}
+  </svg>`;
+}
+
+function whaleSvg(expr = 'stand', gaze = null, face = 1) {
+  const gx = gaze ? Math.max(-2.5, Math.min(2.5, gaze.x * (face < 0 ? -1 : 1) * 2.5)) : 0;
+  const gy = gaze ? Math.max(-2, Math.min(2, gaze.y * 2)) : 0;
+  let eyes = `
+    <ellipse cx="${36 + gx}" cy="${53 + gy}" rx="4.2" ry="5.2" fill="#2f2559"/>
+    <ellipse cx="${61 + gx}" cy="${53 + gy}" rx="4.2" ry="5.2" fill="#2f2559"/>
+    <circle cx="${34.5 + gx}" cy="${51 + gy}" r="1.8" fill="#ffffff"/>
+    <circle cx="${59.5 + gx}" cy="${51 + gy}" r="1.8" fill="#ffffff"/>`;
+  if (expr === 'sleep' || expr === 'yawn') {
+    eyes = `
+      <path d="M31 54 Q36 58 41 54" stroke="#3c2f6b" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <path d="M56 54 Q61 58 66 54" stroke="#3c2f6b" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
+  } else if (expr === 'sad') {
+    eyes = `
+      <ellipse cx="${36 + gx}" cy="${54 + gy}" rx="4" ry="4.5" fill="#2f2559"/>
+      <ellipse cx="${61 + gx}" cy="${54 + gy}" rx="4" ry="4.5" fill="#2f2559"/>
+      <circle cx="${34.5 + gx}" cy="${52.5 + gy}" r="1.6" fill="#ffffff"/>
+      <circle cx="${59.5 + gx}" cy="${52.5 + gy}" r="1.6" fill="#ffffff"/>
+      <path d="M31 48 L41 50 M66 48 L56 50" stroke="#42376e" stroke-width="2" stroke-linecap="round"/>`;
+  } else if (expr === 'happy') {
+    eyes = `
+      <path d="M31 54 Q36 48 41 54" stroke="#3c2f6b" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+      <path d="M56 54 Q61 48 66 54" stroke="#3c2f6b" stroke-width="2.8" fill="none" stroke-linecap="round"/>`;
+  } else if (expr === 'wink') {
+    eyes = `
+      <ellipse cx="${36 + gx}" cy="${53 + gy}" rx="4.2" ry="5.2" fill="#2f2559"/>
+      <circle cx="${34.5 + gx}" cy="${51 + gy}" r="1.8" fill="#ffffff"/>
+      <path d="M56 53 Q61 48 66 53" stroke="#3c2f6b" stroke-width="2.8" fill="none" stroke-linecap="round"/>`;
+  } else if (expr === 'love') {
+    eyes = `
+      <path d="M36 57 C32 54 30 50 33 48 C35 47 36 49 36 50 C36 49 37 47 39 48 C42 50 40 54 36 57Z" fill="#fb7185"/>
+      <path d="M61 57 C57 54 55 50 58 48 C60 47 61 49 61 50 C61 49 62 47 64 48 C67 50 65 54 61 57Z" fill="#fb7185"/>`;
+  } else if (expr === 'surprised') {
+    eyes = `
+      <circle cx="36" cy="53" r="5.4" fill="#2f2559"/>
+      <circle cx="61" cy="53" r="5.4" fill="#2f2559"/>
+      <circle cx="34.5" cy="51" r="2" fill="#ffffff"/>
+      <circle cx="59.5" cy="51" r="2" fill="#ffffff"/>`;
+  }
+  const mouth = expr === 'surprised' || expr === 'yawn'
+    ? '<ellipse cx="48.5" cy="61.5" rx="3" ry="3.5" fill="#4f4685"/>'
+    : expr === 'sad'
+      ? '<path d="M43 63 Q48.5 59 54 63" stroke="#42376e" stroke-width="2.2" fill="none" stroke-linecap="round"/>'
+      : '<path d="M43 60 Q48.5 66 54 60" stroke="#42376e" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
+  return `<svg class="cabin-pet-svg" viewBox="0 0 96 96" aria-hidden="true">
+    <!-- Water spout -->
+    <path d="M47 28 C44 18 35 19 33 14 C31 8 41 7 45 14 Q48 20 48 28 M52 28 C55 17 65 11 68 17 C71 23 59 21 52 28Z" fill="#90dafa" stroke="#4e70b5" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="49" cy="9" r="3.4" fill="#c7f2ff" stroke="#4e70b5" stroke-width="1.8"/>
+    <!-- Body & tail -->
+    <path d="M16 58 C16 37 33 27 52 28 C69 29 76 46 82 47 Q87 47 88 42 C82 42 78 36 78 31 Q86 29 91 36 C93 38 92 47 85 52 C83 74 66 84 44 84 C25 84 16 76 16 58Z" fill="#89c9ff" stroke="#464b82" stroke-width="2.4" stroke-linejoin="round"/>
+    <!-- Cream belly -->
+    <path d="M20 67 C34 73 48 64 62 69 Q71 72 79 71 C67 84 31 87 20 67Z" fill="#f0fbff"/>
+    <!-- Side flipper -->
+    <path d="M68 63 Q79 72 70 78 Q59 81 55 70" fill="#89c9ff" stroke="#464b82" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Highlight -->
+    <path d="M32 38 Q40 33 50 34" stroke="#e0f7ff" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+    <!-- Cheeks & Face -->
+    <ellipse cx="29" cy="61" rx="5.5" ry="3.2" fill="#ffa8c5" opacity="0.85"/>
+    <ellipse cx="68" cy="61" rx="5.5" ry="3.2" fill="#ffa8c5" opacity="0.85"/>
+    ${eyes}
+    ${mouth}
+  </svg>`;
+}
+
+let duoMode = true;
+let customArt = {};
+let activeArtSlot = null;
+let draggingRole = null;
+let dragState = null;
+let pendingSave = Promise.resolve();
+let leaving = false;
+let loaded = false;
+let superseded = false;
+
+const pets = {
+  host: createPetRecord('host', '猫猫', 'kitten', 0.36),
+  guest: createPetRecord('guest', '小鲸鱼', 'whale', 0.60),
+};
+
+function createPetRecord(role, name, figure, fracX) {
+  const el = document.createElement('div');
+  el.className = 'cabin-pet';
+  el.dataset.role = role;
+  el.dataset.face = role === 'guest' ? '-1' : '1';
+  el.dataset.pose = 'stand';
+
+  const shadow = document.createElement('div');
+  shadow.className = 'cabin-pet-shadow';
+  const body = document.createElement('div');
+  body.className = 'cabin-pet-body';
+  const fallback = document.createElement('div');
+  fallback.className = 'cabin-pet-fallback';
+  body.append(fallback);
+  const tag = document.createElement('span');
+  tag.className = 'cabin-pet-tag';
+  tag.textContent = name;
+
+  el.append(shadow, body, tag);
+  petsRoot.append(el);
+
+  return {
+    role,
+    name,
+    figure,
+    x: Math.round(window.innerWidth * fracX),
+    y: window.innerHeight - FLOOR_HEIGHT,
+    face: role === 'guest' ? -1 : 1,
+    pose: 'stand',
+    expr: 'stand',
+    gaze: null,
+    airborne: false,
+    walkRaf: null,
+    walkCancel: null,
+    exprTimer: null,
+    bubbleEl: null,
+    bubbleTimer: null,
+    el,
+    body,
+    fallback,
+    tag,
+  };
+}
+
+function renderPetArtwork(pet) {
+  const effectiveExpr = pet.pose === 'sleep' ? 'sleep' : pet.expr;
+  if (pet.renderer) pet.renderer.update(pet.pose, effectiveExpr);
+  if (pet.fallback.hidden) return;
+  pet.fallback.innerHTML = pet.figure === 'whale'
+    ? whaleSvg(effectiveExpr, pet.gaze, pet.face)
+    : kittenSvg(effectiveExpr, pet.gaze, pet.face);
+}
+
+function updateArrival() {
+  const roles = getActiveRoles();
+  const linked = roles.filter(role => pets[role].el.dataset.art === 'linked');
+  const loading = roles.some(role => pets[role].el.dataset.art === 'loading');
+  const label = source === 'duo-stage' ? '猫和肥鱼' : '原生桌宠';
+  arrival.hidden = !source || source === 'cabin';
+  arrival.textContent = loading ? '正在穿门…' : linked.length === roles.length ? `来自${label}`
+    : linked.length ? `${label} + 木屋伙伴` : '使用木屋形象';
+  arrival.title = roles.map(role => pets[role].name).join(' · ');
+}
+
+function receivePet(pet, visitor) {
+  pet.renderer?.dispose();
+  pet.renderer = null;
+  pet.fallback.hidden = false;
+  pet.name = visitor.name;
+  pet.tag.textContent = pet.name;
+  pet.figure = visitor.figure === 'whale' || visitor.figure === 'duo-tide' ? 'whale' : 'kitten';
+  pet.el.dataset.art = visitor.art ? 'loading' : 'fallback';
+  if (!visitor.art) return;
+  pet.renderer = mountCabinFigure(pet.body, visitor.art, status => {
+    pet.el.dataset.art = status;
+    pet.fallback.hidden = status === 'linked';
+    if (!pet.fallback.hidden) {
+      pet.renderer = null;
+      renderPetArtwork(pet);
+    }
+    updateArrival();
+  });
+}
+
+function syncPetElement(pet) {
+  pet.el.style.left = `${pet.x}px`;
+  pet.el.style.top = `${pet.y}px`;
+  pet.el.dataset.face = String(pet.face);
+  pet.el.dataset.pose = pet.pose;
+  pet.el.classList.toggle('airborne', pet.airborne);
+  if (pet.bubbleEl) {
+    pet.bubbleEl.style.left = `${Math.max(120, Math.min(window.innerWidth - 120, pet.x))}px`;
+    pet.bubbleEl.style.top = `${Math.max(76, pet.y - (pet.pose === 'sleep' ? 54 : PET_H + 8))}px`;
+  }
+}
+
+function setBedPose(role, target) {
+  const pet = pets[role];
+  if (!target) {
+    pet.el.style.removeProperty('--cabin-bed-pose');
+    pet.el.style.removeProperty('clip-path');
+    setPetPose(role, 'stand');
+    return;
+  }
+  const { side, size, shared, center, mattress } = target;
+  const whale = !pet.renderer && pet.figure === 'whale';
+  const width = size * (shared ? 1.18 : 1.48);
+  const shift = center + side * size * (shared ? .48 : .33) - pet.x;
+  const height = mattress - pet.y + 46 - size * (pet.renderer || whale ? .30 : .24);
+  const angle = side * (pet.renderer ? 58 : whale ? 19 : 53);
+  if (pet.renderer) {
+    const inverse = new DOMMatrix().translate(pet.x + shift, pet.y - 46 + height).rotate(angle).scale(width / 92).inverse();
+    const clip = [[-1,-1.12],[1,-1.12],[1,.22],[-1,.22]].map(([across, down]) => {
+      const local = inverse.transformPoint({ x: center + across * size, y: mattress + down * size });
+      return `${46 + local.x}px ${46 + local.y}px`;
+    });
+    pet.el.style.clipPath = `polygon(${clip.join(',')})`;
+  }
+  pet.el.style.setProperty('--cabin-bed-pose',
+    `translate(${shift}px,${height}px) rotate(${angle}deg) scale(${width / 92})`);
+}
+
+function getActiveRoles() {
+  return duoMode ? ['host', 'guest'] : ['host'];
+}
+
+function syncDuoVisibility() {
+  pets.guest.el.hidden = !duoMode;
+  pets.guest.renderer?.pause(!duoMode);
+  updateArrival();
+  if (!duoMode) {
+    stopWalk('guest');
+    clearBubble('guest');
+  }
+  btnDuo.textContent = duoMode ? '🐾 双宠' : '🐱 单宠';
+}
+
+function clearBubble(role) {
+  const pet = pets[role];
+  if (!pet) return;
+  if (pet.bubbleTimer) clearTimeout(pet.bubbleTimer);
+  pet.bubbleTimer = null;
+  pet.bubbleEl?.remove();
+  pet.bubbleEl = null;
+}
+
+function showBubble(role, text, ms = 2500) {
+  const pet = pets[role];
+  if (!pet || !getActiveRoles().includes(role) || !text) return;
+  clearBubble(role);
+  const node = document.createElement('div');
+  node.className = 'stage-bubble';
+  node.textContent = text;
+  document.body.append(node);
+  pet.bubbleEl = node;
+  syncPetElement(pet);
+  pet.bubbleTimer = setTimeout(() => clearBubble(role), Math.max(1200, ms));
+}
+
+function stopWalk(role) {
+  const pet = pets[role];
+  if (!pet) return;
+  if (pet.walkRaf) cancelAnimationFrame(pet.walkRaf);
+  pet.walkRaf = null;
+  pet.el.classList.remove('walking', 'running');
+  if (pet.walkCancel) {
+    const cancel = pet.walkCancel;
+    pet.walkCancel = null;
+    cancel();
+  }
+}
+
+function walkRole(role, destX, { run = false, yPx, timeoutMs = 4000 } = {}) {
+  const pet = pets[role];
+  if (!pet || !getActiveRoles().includes(role)) return Promise.resolve('cancelled');
+  stopWalk(role);
+  const startX = pet.x;
+  const startY = pet.y;
+  const targetX = Math.max(40, Math.min(window.innerWidth - 40, destX));
+  const targetY = Number.isFinite(yPx) ? yPx : startY;
+  const dist = Math.abs(targetX - startX);
+  if (dist < 2) {
+    pet.x = targetX;
+    pet.y = targetY;
+    syncPetElement(pet);
+    return Promise.resolve('arrived');
+  }
+  pet.face = targetX >= startX ? 1 : -1;
+  if (pet.pose !== 'stand') {
+    pet.pose = 'stand';
+    pet.expr = 'stand';
+    renderPetArtwork(pet);
+  }
+  pet.el.classList.add(run ? 'running' : 'walking');
+  const speed = run ? 190 : 118;
+  const duration = Math.min(timeoutMs, Math.max(120, (dist / speed) * 1000));
+  let previous = performance.now();
+  let elapsed = 0;
+
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (outcome) => {
+      if (done) return;
+      done = true;
+      pet.walkRaf = null;
+      pet.walkCancel = null;
+      pet.el.classList.remove('walking', 'running');
+      resolve(outcome);
+    };
+    pet.walkCancel = () => finish('cancelled');
+    const step = (now) => {
+      if (done || draggingRole === role) return finish('cancelled');
+      elapsed += Math.max(0, Math.min(42, now - previous));
+      previous = now;
+      const progress = Math.min(1, elapsed / duration);
+      pet.x = startX + (targetX - startX) * progress;
+      pet.y = startY + (targetY - startY) * progress;
+      syncPetElement(pet);
+      if (progress < 1) pet.walkRaf = requestAnimationFrame(step);
+      else finish('arrived');
+    };
+    pet.walkRaf = requestAnimationFrame(step);
+  });
+}
+
+function setPetPose(role, pose) {
+  const pet = pets[role];
+  if (!pet) return;
+  if (pose === 'cabinSleep') pose = 'sleep';
+  if (['stand', 'sit', 'sleep'].includes(pose)) {
+    pet.pose = pose;
+    pet.expr = pose === 'sleep' ? 'sleep' : 'stand';
+    if (pet.exprTimer) { clearTimeout(pet.exprTimer); pet.exprTimer = null; }
+  } else {
+    pet.expr = pose || 'stand';
+    if (pet.exprTimer) clearTimeout(pet.exprTimer);
+    pet.exprTimer = setTimeout(() => {
+      pet.expr = 'stand';
+      renderPetArtwork(pet);
+    }, 1800);
+  }
+  renderPetArtwork(pet);
+  syncPetElement(pet);
+}
+
+function petAt(x, y) {
+  const order = getActiveRoles().slice().reverse();
+  for (const role of order) {
+    const p = pets[role];
+    const rect = p.el.getBoundingClientRect();
+    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
+      return role;
+    }
+  }
+  return null;
+}
+
+const cabin = createCabinWorld({
+  stageRoot,
+  floorOffset: () => FLOOR_HEIGHT,
+  getMotionMode: () => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'low' : 'high'),
+  getRoles: getActiveRoles,
+  getBodies() {
+    const out = {};
+    for (const role of getActiveRoles()) {
+      const p = pets[role];
+      out[role] = {
+        layout: {
+          x: p.x,
+          box: { x: p.x - PET_W * 0.5, y: p.y - PET_H, w: PET_W, h: PET_H },
+          duoHand: { x: p.x + p.face * 22, y: p.y - 44 },
+        },
+      };
+    }
+    return out;
+  },
+  placeRole(role, x, face, y, opts) {
+    const p = pets[role];
+    if (!p) return;
+    p.x = Math.max(36, Math.min(window.innerWidth - 36, x));
+    if (Number.isFinite(y)) p.y = y;
+    if (face === 1 || face === -1) p.face = face;
+    if (typeof opts?.airborne === 'boolean') p.airborne = opts.airborne;
+    syncPetElement(p);
+  },
+  setFace: setPetPose,
+  setPetPose,
+  setBedPose,
+  getPetGroundY: role => pets[role]?.y,
+  getPetMode: (role) => pets[role]?.pose || 'stand',
+  setPetAirborne(role, airborne) {
+    const p = pets[role];
+    if (!p) return;
+    p.airborne = Boolean(airborne);
+    syncPetElement(p);
+  },
+  setPetGaze(role, aim) {
+    const p = pets[role];
+    if (!p) return;
+    if (!aim) {
+      if (!p.gaze) return;
+      p.gaze = null;
+      if (p.pose !== 'sleep') renderPetArtwork(p);
+      return;
+    }
+    if (p.pose === 'sleep') return;
+    if (p.gaze && Math.abs(p.gaze.x - aim.x) < 0.04 && Math.abs(p.gaze.y - aim.y) < 0.04) return;
+    p.gaze = aim;
+    renderPetArtwork(p);
+  },
+  walkRole,
+  stopWalkRole: stopWalk,
+  petAt,
+  isDragging: (role) => draggingRole === role,
+  isBusy: () => !artDrawer.hidden || !leaveOverlay.hidden,
+  showBubble,
+  getLocalLinesFrequency: () => 'normal',
+  canShowLocalBubble: () => true,
+  playSound(name, x, opts) {
+    if (Number.isFinite(x) && window.innerWidth > 0) {
+      sfx.setPan((x / window.innerWidth) * 2 - 1);
+    }
+    if (name === 'noteBlock') sfx.cue('noteBlock', opts || {});
+    else sfx.cue(name);
+  },
+  stopSound: () => sfx.stopStage('props'),
+  async loadState(signal) {
+    loaded = false;
+    const data = await apiJson('/api/cabin-state', { signal });
+    if (!signal.aborted) loaded = true;
+    return data.state;
+  },
+  saveState(data) {
+    if (superseded) return Promise.resolve();
+    const body = JSON.stringify({ op: 'saveLayout', ...data });
+    pendingSave = pendingSave.catch(() => {}).then(() => apiJson('/api/cabin-state', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body,
+      keepalive: new Blob([body]).size < 60000,
+    }));
+    return pendingSave;
+  },
+  async editBlueprint(command) {
+    return apiJson('/api/cabin-state', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(command),
+    });
+  },
+  async onExitRequest() {
+    if (leaving) return;
+    leaving = true;
+    artDrawer.hidden = true;
+    cabin.prepareExit();
+    const saved = loaded && await pendingSave.then(() => true, () => false);
+    leaveOverlay.querySelector('p').textContent = saved
+      ? '搭建布局与蓝图已保存。可以关闭本页面回到桌面，也可以再次进屋。'
+      : '这次未能确认保存，重新进入会读取上一次成功保存的布局。';
+    try {
+      await apiJson('/api/cabin/leave', { method: 'POST' });
+    } catch {
+      leaveOverlay.querySelector('p').textContent += ' 舞台未收到离开通知，可在暮色传送门手动召回。';
+    }
+    for (const role of getActiveRoles()) clearBubble(role);
+    for (const pet of Object.values(pets)) pet.renderer?.dispose();
+    leaveOverlay.hidden = false;
+  },
+});
+
+// Pet pointer drag-and-drop onto cabin blocks (bed, cushion, slime, shelves)
+petsRoot.addEventListener('pointerdown', (e) => {
+  if (dragState || e.button !== 0 || !e.isPrimary) return;
+  const node = e.target.closest?.('.cabin-pet');
+  if (!node) return;
+  const role = node.dataset.role;
+  const pet = pets[role];
+  if (!pet || !cabin.isOpen() || !cabin.petPriority(e.clientX, e.clientY)) return;
+  e.preventDefault();
+  e.stopPropagation();
+  unlockAudio();
+  cabin.onPetPressed(role);
+  draggingRole = role;
+  dragState = {
+    role,
+    pointerId: e.pointerId,
+    startX: e.clientX,
+    startY: e.clientY,
+    offsetX: pet.x - e.clientX,
+    offsetY: pet.y - e.clientY,
+    moved: false,
+  };
+  pet.el.setPointerCapture?.(e.pointerId);
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (!dragState || e.pointerId !== dragState.pointerId) return;
+  const pet = pets[dragState.role];
+  if (!pet) return;
+  if (!dragState.moved) {
+    if (Math.hypot(e.clientX - dragState.startX, e.clientY - dragState.startY) <= 6) return;
+    dragState.moved = true;
+    setPetPose(dragState.role, 'stand');
+    pet.el.classList.add('dragging');
+    sfx.play('grab', 'touch');
+  }
+  pet.x = Math.max(36, Math.min(window.innerWidth - 36, e.clientX + dragState.offsetX));
+  pet.y = Math.max(96, Math.min(window.innerHeight - FLOOR_HEIGHT, e.clientY + dragState.offsetY));
+  pet.airborne = true;
+  syncPetElement(pet);
+  cabin.onPetDragMove(dragState.role, pet.x, pet.y);
+});
+
+function finishPetDrag(e) {
+  if (!dragState || (e.pointerId != null && e.pointerId !== dragState.pointerId)) return;
+  const { role, moved } = dragState;
+  const pet = pets[role];
+  dragState = null;
+  draggingRole = null;
+  if (!pet) return;
+  pet.el.classList.remove('dragging');
+  pet.airborne = false;
+  syncPetElement(pet);
+  if (!moved) {
+    cabin.onPetDragEnd();
+    setPetPose(role, 'love');
+    sfx.play('happy', 'face');
+    const lines = pet.renderer ? ['嘿嘿，再摸一下～', '一起搭个有天窗的小屋吧！', '今天也想和你待在一起。'] : PAT_LINES[role];
+    showBubble(role, lines[Math.floor(Math.random() * lines.length)], 2200);
+    return;
+  }
+  cabin.onPetDropped(role, pet.x, pet.y);
+}
+window.addEventListener('pointerup', finishPetDrag);
+window.addEventListener('pointercancel', finishPetDrag);
+window.addEventListener('blur', finishPetDrag);
+
+// Context menu forwarding for right-click block mining
+window.addEventListener('contextmenu', (e) => {
+  cabin.contextMenu(e);
+});
+
+window.addEventListener('resize', () => {
+  for (const role of getActiveRoles()) {
+    const p = pets[role];
+    p.x = Math.max(40, Math.min(window.innerWidth - 40, p.x));
+    p.y = Math.min(window.innerHeight - FLOOR_HEIGHT, p.y);
+    syncPetElement(p);
+  }
+  cabin.onResize();
+});
+
+// Standalone toolbar controls
+btnDuo.addEventListener('click', () => {
+  if (dragState) return;
+  if (duoMode) cabin.onPetPressed('guest');
+  duoMode = !duoMode;
+  syncDuoVisibility();
+  if (duoMode) {
+    pets.guest.x = Math.min(window.innerWidth - 130, Math.max(80, pets.host.x + 110));
+    pets.guest.y = window.innerHeight - FLOOR_HEIGHT;
+    setPetPose('guest', 'stand');
+    cabin.placePetsSafely(['guest']);
+    showBubble('guest', `${pets.guest.name}来帮你搭房子啦！`, 2200);
+  }
+});
+
+function syncSoundButton() {
+  btnSound.textContent = sfx.isOn() ? '🔊' : '🔇';
+  btnSound.title = sfx.isOn() ? '点击静音木屋音效' : '点击开启木屋音效';
+}
+btnSound.addEventListener('click', () => {
+  unlockAudio();
+  sfx.set(!sfx.isOn());
+  syncSoundButton();
+  if (sfx.isOn()) sfx.cue('itemPop');
+});
+
+// Custom-art drawer
+function renderArtDrawer() {
+  artGrid.replaceChildren();
+  for (const slot of CUSTOM_ART_SLOTS) {
+    const card = document.createElement('div');
+    card.className = 'cabin-art-slot';
+
+    const head = document.createElement('div');
+    head.className = 'cabin-art-head';
+    const label = document.createElement('span');
+    label.textContent = CUSTOM_ART_LABELS[slot] || slot;
+    head.append(label);
+
+    const thumb = document.createElement('div');
+    thumb.className = 'cabin-art-thumb';
+    const url = customArtUrl(customArt, slot);
+    if (url) {
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = CUSTOM_ART_LABELS[slot] || slot;
+      thumb.append(img);
+    } else {
+      thumb.textContent = '默认像素';
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'cabin-art-actions';
+    const uploadBtn = document.createElement('button');
+    uploadBtn.type = 'button';
+    uploadBtn.textContent = url ? '更换' : '上传';
+    uploadBtn.addEventListener('click', () => {
+      activeArtSlot = slot;
+      artInput.value = '';
+      artInput.click();
+    });
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.textContent = '还原';
+    resetBtn.disabled = !url;
+    resetBtn.addEventListener('click', async () => {
+      artStatus.textContent = '正在还原默认贴图…';
+      try {
+        const res = await apiJson(`/api/custom-art/${encodeURIComponent(slot)}`, { method: 'DELETE' });
+        customArt = res.customArt || {};
+        cabin.setCustomArt(customArt);
+        renderArtDrawer();
+        artStatus.textContent = `已还原「${CUSTOM_ART_LABELS[slot] || slot}」默认贴图。`;
+      } catch (err) {
+        artStatus.textContent = err.message || '还原失败。';
+      }
+    });
+
+    actions.append(uploadBtn, resetBtn);
+    card.append(head, thumb, actions);
+    artGrid.append(card);
+  }
+}
+
+artInput.addEventListener('change', async () => {
+  const file = artInput.files?.[0];
+  const slot = activeArtSlot;
+  artInput.value = '';
+  if (!file || !slot) return;
+  artStatus.textContent = `正在上传「${CUSTOM_ART_LABELS[slot] || slot}」…`;
+  try {
+    const buf = await file.arrayBuffer();
+    const res = await apiJson(`/api/custom-art/${encodeURIComponent(slot)}`, {
+      method: 'POST',
+      headers: { 'content-type': file.type || 'application/octet-stream' },
+      body: buf,
+    });
+    customArt = res.customArt || {};
+    cabin.setCustomArt(customArt);
+    renderArtDrawer();
+    artStatus.textContent = `已更新「${CUSTOM_ART_LABELS[slot] || slot}」贴图。`;
+  } catch (err) {
+    artStatus.textContent = err.message || '上传失败，请检查图片格式和大小。';
+  }
+});
+
+btnArt.addEventListener('click', () => {
+  artDrawer.hidden = !artDrawer.hidden;
+  if (!artDrawer.hidden) renderArtDrawer();
+});
+
+btnArtClose.addEventListener('click', () => {
+  artDrawer.hidden = true;
+});
+
+btnReenter.addEventListener('click', () => {
+  location.reload();
+});
+
+btnClosePage.addEventListener('click', () => {
+  window.close();
+});
+
+window.addEventListener('pagehide', event => {
+  if (!leaveOverlay.hidden || leaving || !token || visit === undefined) return;
+  cabin.prepareExit();
+  try {
+    void fetch('/api/cabin/leave', {
+      method: 'POST',
+      headers: authHeaders(),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Ignore unload notification error.
+  }
+});
+
+window.addEventListener('pageshow', event => {
+  if (event.persisted) location.reload();
+});
+
+async function bootstrap() {
+  syncSoundButton();
+  try {
+    const meta = await apiJson('/api/cabin-meta');
+    visit = meta.visit;
+    source = meta.source;
+    for (const role of ['host', 'guest']) receivePet(pets[role], meta.pets[role]);
+    if (typeof meta.defaultDuo === 'boolean') duoMode = meta.defaultDuo;
+    if (meta.customArt && typeof meta.customArt === 'object') customArt = meta.customArt;
+  } catch {
+    // Fall back to default names and empty custom art.
+  }
+  renderPetArtwork(pets.host);
+  renderPetArtwork(pets.guest);
+  syncPetElement(pets.host);
+  syncPetElement(pets.guest);
+  syncDuoVisibility();
+  cabin.enter({ customArt });
+  try {
+    await apiJson('/api/cabin/enter', { method: 'POST' });
+    const poll = setInterval(async () => {
+      if (leaving) return clearInterval(poll);
+      const state = await apiJson('/api/cabin/visit').catch(() => null);
+      if (!state || state.visit === visit || leaving) return;
+      clearInterval(poll);
+      leaving = true;
+      superseded = true;
+      artDrawer.hidden = true;
+      cabin.prepareExit();
+      for (const pet of Object.values(pets)) pet.renderer?.dispose();
+      leaveOverlay.querySelector('p').textContent = '这次串门结束了，小伙伴已离开木屋。';
+      leaveOverlay.hidden = false;
+    }, 2000);
+  } catch {
+    // Non-fatal.
+  }
+}
+
+void bootstrap();

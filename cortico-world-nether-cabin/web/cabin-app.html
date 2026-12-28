@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--CABIN_TOKEN_META-->
+  <title>地狱门 · 木头小屋</title>
+  <link rel="icon" type="image/png" href="/assets/icon.png">
+  <link rel="stylesheet" href="/web/cabin-world.css">
+  <link rel="stylesheet" href="/web/cabin-app.css">
+</head>
+<body>
+  <main id="stage-root" aria-label="地狱门 · 木头小屋">
+    <div id="cabin-pets" aria-label="木屋小伙伴"></div>
+  </main>
+
+  <div id="cabin-standalone-bar" class="cabin-ui cabin-standalone-bar" role="toolbar" aria-label="小屋快捷工具">
+    <button type="button" id="btn-toggle-duo" title="切换单宠或双宠陪伴">🐾 双宠</button>
+    <button type="button" id="btn-custom-art" title="自定义壁纸、地狱门与 10 种方块贴图">🎨 换贴图</button>
+    <button type="button" id="btn-sound" title="开关木屋音效">🔊</button>
+    <span id="cabin-arrival" role="status" hidden></span>
+  </div>
+
+  <section id="cabin-art-drawer" class="cabin-ui cabin-panel cabin-art-drawer" hidden aria-label="木屋自定义素材">
+    <header>
+      <strong>🎨 木屋自定义素材（12 槽）</strong>
+      <button type="button" id="btn-art-close" title="关闭" aria-label="关闭">×</button>
+    </header>
+    <small>支持 PNG / JPEG / WebP / GIF 位图（壁纸最大 6 MB，其余最大 1.5 MB），修改即时生效。</small>
+    <div id="cabin-art-grid" class="cabin-art-grid"></div>
+    <p id="cabin-art-status" class="cabin-art-status" role="status"></p>
+    <input type="file" id="cabin-art-input" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+  </section>
+
+  <div id="cabin-leave-overlay" class="cabin-leave-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="leave-title">
+    <div class="cabin-leave-card">
+      <div class="cabin-leave-icon" aria-hidden="true">🟪</div>
+      <h2 id="leave-title">已离开木头小屋</h2>
+      <p>搭建布局与蓝图已自动保存。现在可以关闭本页面回到桌面，或随时再次穿门回来继续搭房子。</p>
+      <div class="cabin-leave-actions">
+        <button type="button" id="btn-reenter" class="primary">🚪 重新进入木头小屋</button>
+        <button type="button" id="btn-close-page">关闭页面</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/web/cabin-app.js"></script>
+</body>
+</html>

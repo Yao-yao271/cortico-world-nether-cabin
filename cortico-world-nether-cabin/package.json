@@ -1,0 +1,88 @@
+{
+  "name": "cortico-world-nether-cabin",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "独立像素风「地狱门 · 木头小屋」沙盒世界：21 种可交互像素方块（1×2 橡木门、2×1 软床、拉杆、红石灯、活塞、音符盒、黏液块、重力沙与防爆 TNT）、前背景双层搭建、7 种工作台无序合成、4 套内置蓝图与自定义蓝图、8 幕主题小剧场、单/双宠木屋自主生活与暮色传送门跨界直达。零外部运行时依赖、零额外 Token。",
+  "author": "垚垚",
+  "contributors": [
+    {
+      "name": "苏老师 (hmywq)",
+      "url": "https://github.com/hmywq"
+    },
+    {
+      "name": "白老师 (mengli0)",
+      "url": "https://github.com/mengli0"
+    }
+  ],
+  "license": "AGPL-3.0-or-later",
+  "main": "./dist/world.js",
+  "exports": {
+    ".": "./dist/world.js",
+    "./package.json": "./package.json"
+  },
+  "keywords": [
+    "cortico-world",
+    "cortico",
+    "coopanion",
+    "sandbox",
+    "nether-cabin",
+    "pixel-craft"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {},
+  "cortico": {
+    "kind": "world",
+    "api": 6,
+    "worldId": "nether-cabin",
+    "displayName": "地狱门 · 木头小屋",
+    "description": "独立像素风「地狱门 · 木头小屋」沙盒世界：支持 1×2 橡木门与 2×1 软床等多格方块、前背景双层建造、红石电路、工作台合成、内置与自定义蓝图、8 幕趣味演出、桌宠木屋自主生活与 12 槽自定义素材，并完整接入暮色传送门跨界直达。",
+    "locales": {
+      "zh": {
+        "displayName": "地狱门 · 木头小屋",
+        "description": "独立像素风「地狱门 · 木头小屋」沙盒世界：支持 1×2 橡木门与 2×1 软床等多格方块、前背景双层建造、红石电路、工作台合成、内置与自定义蓝图、8 幕趣味演出、桌宠木屋自主生活与 12 槽自定义素材，并完整接入暮色传送门跨界直达。"
+      },
+      "en": {
+        "displayName": "Nether Portal · Wooden Cabin",
+        "description": "Standalone pixel-craft Wooden Cabin sandbox World for Coopanion: 21 interactive pixel blocks (1x2 oak door, 2x1 cozy bed, redstone, workbench crafting, slime bounce pads, gravity sand, safe fireworks TNT), two-layer building, 4 built-in + custom blueprints, 8 interactive skits, autonomous solo/duo pet cabin life, 12 custom art slots, and direct Twilight Portal cross-world integration."
+      }
+    },
+    "tags": [
+      "companion",
+      "game",
+      "creative"
+    ],
+    "icon": "assets/icon.png",
+    "webUiClient": "web/panel.js",
+    "webUiStyle": "web/panel.css",
+    "describe": "describe.json",
+    "twilightPortal": {
+      "id": "nether-cabin",
+      "accent": "#C084FC",
+      "secondary": "#F59E0B",
+      "waterDark": "#2E1065",
+      "waterMid": "#7E22CE",
+      "particle": "sparkle",
+      "badge": "🟪",
+      "tokenLabel": "黑曜石晶块",
+      "enterLine": "抛进黑曜石晶块——穿过地狱门去「{name}」搭房子啦！",
+      "returnLine": "从「{name}」穿门回来啦，身上还带着松木香～",
+      "directEntry": {
+        "panel": "cabin",
+        "enterMethod": "enter",
+        "leaveMethod": "leave",
+        "statusMethod": "status",
+        "openUrl": "http://127.0.0.1:18426/cabin"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "web",
+    "assets/icon.png",
+    "describe.json",
+    "README.md",
+    "LICENSE"
+  ]
+}
