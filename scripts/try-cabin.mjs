@@ -3,23 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { resolveDuoStageDir } from './duo-stage.mjs';
 import { CabinServer } from '../cortico-world-nether-cabin/dist/cabin-server.js';
 import { editCabin } from '../cortico-world-nether-cabin/dist/cabin-state.js';
 import { loopbackHttp } from '../cortico-world-nether-cabin/dist/loopback-url.js';
-
-function resolveDuoStageDir() {
-  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
-  const candidates = [
-    process.env.DUO_STAGE_DIR,
-    path.resolve(root, '..', 'cortico-world-duo-stage'),
-  ].filter(Boolean);
-  for (const base of candidates) {
-    const nested = path.join(base, 'cortico-world-duo-stage');
-    if (fs.existsSync(path.join(nested, 'dist', 'stage-server.js'))) return nested;
-    if (fs.existsSync(path.join(base, 'dist', 'stage-server.js'))) return base;
-  }
-  return '';
-}
 
 function openBrowserUrl(rawUrl) {
   const safe = loopbackHttp(rawUrl);
@@ -71,7 +58,7 @@ room.cabin = editCabin(room.cabin, {
   },
 }).next;
 
-const stageDir = resolveDuoStageDir();
+const stageDir = resolveDuoStageDir({ allowSibling: true });
 if (stageDir) {
   try {
     const { DuoStageServer } = await import(pathToFileURL(path.join(stageDir, 'dist', 'stage-server.js')).href);

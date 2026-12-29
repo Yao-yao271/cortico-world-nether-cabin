@@ -1,25 +1,13 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveDuoStageDir } from './duo-stage.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const mode = process.argv[2] ?? '--core';
 if (process.argv.length > 3 || !['--core', '--all', '--linked', '--ui'].includes(mode)) {
   throw new Error('Usage: node scripts/test.mjs [--core|--all|--linked|--ui]');
-}
-
-function resolveDuoStageDir() {
-  const candidates = [
-    process.env.DUO_STAGE_DIR,
-    resolve(root, '..', 'cortico-world-duo-stage'),
-  ].filter(Boolean);
-  for (const base of candidates) {
-    const nested = join(base, 'cortico-world-duo-stage');
-    if (existsSync(join(nested, 'dist', 'stage-server.js'))) return nested;
-    if (existsSync(join(base, 'dist', 'stage-server.js'))) return base;
-  }
-  return '';
 }
 
 function run(args, extraEnv = {}) {
@@ -38,7 +26,7 @@ if (mode === '--ui') {
   }
   run(['tests/cabin-ui-check.mjs']);
 } else if (mode === '--linked') {
-  const stageDir = resolveDuoStageDir();
+  const stageDir = resolveDuoStageDir({ allowSibling: true });
   if (!stageDir) {
     throw new Error('Set DUO_STAGE_DIR to the cortico-world-duo-stage directory before running --linked.');
   }
@@ -51,10 +39,6 @@ if (mode === '--ui') {
     .sort();
   const files = mode === '--all' ? allFiles : allFiles.filter((name) => name !== 'portal-cabin.test.mjs');
   if (!files.length) throw new Error('No test files found under tests/');
-  const stageDir = resolveDuoStageDir();
   console.log(mode, files.length, 'test file(s)');
-  run(
-    ['--test', '--test-reporter=spec', ...files.map((name) => join('tests', name))],
-    stageDir ? { DUO_STAGE_DIR: stageDir } : {},
-  );
+  run(['--test', '--test-reporter=spec', ...files.map((name) => join('tests', name))]);
 }

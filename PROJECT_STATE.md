@@ -22,13 +22,15 @@
 - 跨界联调：`$env:DUO_STAGE_DIR='<path>'; node scripts/test.mjs --linked`
 - UI 冒烟：`$env:DUO_UI_LIB='<playwright-path>'; node scripts/test.mjs --ui`
 - 临时试玩：`node scripts/try-cabin.mjs --open`
+- 本地打包：`node scripts/release.mjs`（Windows 自带 `tar.exe`），生成 `out/0.1.0/` 下的扩展 ZIP 和 `SHA256SUMS.txt`，详见[发布说明](RELEASE.md)。
 
 ## 已定决策
 
 - 从 `猫和肥鱼` 中独立拆出建仓并开源，以 `0.1.0` 作为独立版本起点。
 - `checks/` 实测截图与临时压缩包保持 `.gitignore` 忽略，不入库。
+- ZIP 根目录直接放置扩展的 `package.json`。只收录白名单文件，发布前解压逐字节比对并加载 `dist/world.js`。扩展文件有增减时同步核对 `package.json` 的 `files` 和 `scripts/release.mjs`。
 
 ## 待办池
 
-- [ ] 补齐标准扩展压缩包发布脚本（`0.1.0`）与发布说明。
+- [x] 补齐标准扩展压缩包发布脚本（`0.1.0`）与发布说明。
 - [ ] 根据实际玩法反馈持续推进下一阶段功能迭代。

@@ -5,25 +5,12 @@ import { once } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
+import { resolveDuoStageDir } from '../scripts/duo-stage.mjs';
 import cabin from '../cortico-world-nether-cabin/dist/world.js';
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../cortico-world-nether-cabin/package.json', import.meta.url)));
-
-function resolveDuoStageDir() {
-  const repoRoot = fileURLToPath(new URL('../', import.meta.url));
-  const candidates = [
-    process.env.DUO_STAGE_DIR,
-    path.resolve(repoRoot, '..', 'cortico-world-duo-stage'),
-  ].filter(Boolean);
-  for (const base of candidates) {
-    const nested = path.join(base, 'cortico-world-duo-stage');
-    if (fs.existsSync(path.join(nested, 'dist', 'stage-server.js'))) return nested;
-    if (fs.existsSync(path.join(base, 'dist', 'stage-server.js'))) return base;
-  }
-  return '';
-}
 
 const stageDir = resolveDuoStageDir();
 const linkedSkip = stageDir
