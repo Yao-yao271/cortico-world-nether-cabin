@@ -1,4 +1,140 @@
 {
-  "tools": [],
-  "events": []
+  "tools": [
+    {
+      "name": "nether_cabin_reply",
+      "tags": ["speak"],
+      "description": "仅回应当前木屋内部活动，按邀请原样填写 requestId。选择地点、风格与分工，附一句给屋内伙伴的中文短句。不要外发、重复发言或透露私密信息。",
+      "summary": {
+        "zh": "回应木屋伙伴的建造邀请。",
+        "en": "Answer a building invitation from a cabin companion."
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "requestId": { "type": "string", "description": "原样复制本轮木屋邀请中的 requestId。" },
+          "place": { "type": "string", "enum": ["pine", "creek", "maple"] },
+          "style": { "type": "string", "enum": ["hearth", "garden", "watch"] },
+          "priority": { "type": "string", "enum": ["wood", "stone", "split"] },
+          "line": { "type": "string", "minLength": 1, "maxLength": 36, "description": "一句中文短句，只用中文、数字和常用标点，不加名字、标签或链接。" }
+        },
+        "required": ["requestId", "place", "style", "priority", "line"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "nether_cabin_status",
+      "tags": ["read","snapshot"],
+      "description": "查询木屋当前活动、棋局与战绩、建造进度、材料、工具和上次落成记录。只查看，不会打开窗口。",
+      "summary": {"zh":"查看木屋进度和物资。","en":"Check the room, progress and supplies."},
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "nether_cabin_enter",
+      "tags": ["act"],
+      "description": "想进木屋自由玩耍时使用。已有房间就复用。也可直接派工，不必先调用进屋。",
+      "summary": {"zh":"穿过地狱门，进入同一间木屋。","en":"Visit the cabin or rejoin an existing room."},
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "nether_cabin_play",
+      "tags": ["act"],
+      "description": "进屋和伙伴下棋、看小电视、听唱片、接球、共读或小憩。双宠棋局会自行落子，电视和唱片只用本地节目。",
+      "summary": {"zh":"和伙伴玩耍或休息。","en":"Play or rest with a companion."},
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "game": {"type":"string","enum":["ball","read","nap","gomoku","four","tv","record"],"description":"ball 接球，read 共读，nap 小憩，gomoku 双宠五子棋，four 双宠四子棋，tv 小电视，record 唱片机。"}
+        },
+        "required": ["game"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "nether_cabin_gather",
+      "tags": ["act"],
+      "description": "进屋采集指定数量的木料或石料，送达后归入库存。一次最多 8 份，不会接着盖房。",
+      "summary": {"zh":"按量采集材料。","en":"Collect a batch of wood or stone."},
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "material": {"type":"string","enum":["wood","stone"],"description":"木料或石料。"},
+          "count": {"type":"integer","minimum":1,"maximum":8,"description":"本次要采集的份数。"},
+          "place": {"type":"string","enum":["pine","creek","maple"],"description":"月夜松林、竹溪浅滩、夕照枫谷。"}
+        },
+        "required": ["material","count"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "nether_cabin_craft",
+      "tags": ["act"],
+      "description": "进屋制作一件工具。石斧需木2石1，石镐需木2石2。缺料会先采集，已拥有则不重复制作。",
+      "summary": {"zh":"补齐原料并制作工具。","en":"Gather missing materials and craft a tool."},
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tool": {"type":"string","enum":["axe","pick"],"description":"石斧或石镐。"},
+          "place": {"type":"string","enum":["pine","creek","maple"],"description":"月夜松林、竹溪浅滩、夕照枫谷。"}
+        },
+        "required": ["tool"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "nether_cabin_build",
+      "tags": ["act"],
+      "description": "进屋开始建家，自动补料、合成工具并逐块搭建。可指定路线、房型、分工，省略时沿用可用计划或默认选择。只在确认落成后报完工。",
+      "summary": {"zh":"选择路线和房型，开工或继续建家。","en":"Plan a route and start or resume construction."},
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "place": {"type":"string","enum":["pine","creek","maple"],"description":"月夜松林、竹溪浅滩、夕照枫谷。"},
+          "style": {"type":"string","enum":["hearth","garden","watch"],"description":"暖灯木屋、草顶小屋、星灯双塔。"},
+          "priority": {"type":"string","enum":["wood","stone","split"],"description":"先采木、先采石或分头采集。"}
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "nether_cabin_pause",
+      "tags": ["act"],
+      "description": "暂停当前采集、制作、建造或伙伴活动，也可撤销待跟进的任务。已送达的材料和工具保留，施工中的临时方块撤回。",
+      "summary": {"zh":"暂停活动并保留已入库物品。","en":"Pause an activity and keep delivered items."},
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "nether_cabin.turn",
+      "description": {
+        "zh": "开启模型互动后，木屋向当前桌宠发出的建造邀请。",
+        "en": "A cabin building invitation to the current pet when model interactions are enabled."
+      },
+      "trigger": "flush"
+    }
+  ],
+  "prompts": [
+    {
+      "key": "worlds.nether-cabin.envPrompt",
+      "title": "地狱门 · 木头小屋",
+      "role": "envPrompt",
+      "content": "## 地狱门 · 木头小屋\n你是{{cabin.role}}。{{cabin.state}}\n木屋是你和伙伴可以去玩的地方。平常聊天可按自己的兴趣和用户意愿决定进屋、接球、共读、打盹、下棋、看本地小电视、听唱片、采集、合成或建家。用户交代任务时用对应的 nether_cabin 工具实际执行，行动会自动进屋。没要求进屋时，查进度只用 nether_cabin_status。尊重用户的暂停、收容和不打扰要求，别重复开工。\n棋局需要双宠，由木屋本地轮流落子。电视和唱片播放内置节目。一次安排一项。建家会自行备料做工具。刚接单只能说已出发，送达或落成再报结果。以最新查询为准，不连续轮询。只在收到「木屋内部活动」邀请时用 nether_cabin_reply 回答这一轮，不另开任务。\n"
+    }
+  ]
 }

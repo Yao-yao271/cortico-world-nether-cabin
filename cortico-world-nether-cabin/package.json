@@ -1,8 +1,8 @@
 {
   "name": "cortico-world-nether-cabin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "独立像素风「地狱门 · 木头小屋」沙盒世界：21 种可交互像素方块（1×2 橡木门、2×1 软床、拉杆、红石灯、活塞、音符盒、黏液块、重力沙与防爆 TNT）、前背景双层搭建、7 种工作台无序合成、4 套内置蓝图与自定义蓝图、8 幕主题小剧场、单/双宠木屋自主生活与暮色传送门跨界直达。零外部运行时依赖、零额外 Token。",
+  "description": "从「猫和肥鱼 · 双宠舞台」独立出来的像素木屋。两只桌宠会相约下五子棋、四子棋，看小电视，听唱片。聊天可约局、查战绩、派工采集和搭房子。支持独立双宠、全屏后台与舞台原窗跟进。下棋与娱乐用本地规则，可选双宠模型商量建家，可能计费。",
   "author": "垚垚",
   "contributors": [
     {
@@ -37,15 +37,15 @@
     "api": 6,
     "worldId": "nether-cabin",
     "displayName": "地狱门 · 木头小屋",
-    "description": "独立像素风「地狱门 · 木头小屋」沙盒世界：支持 1×2 橡木门与 2×1 软床等多格方块、前背景双层建造、红石电路、工作台合成、内置与自定义蓝图、8 幕趣味演出、桌宠木屋自主生活与 12 槽自定义素材，并完整接入暮色传送门跨界直达。",
+    "description": "从「猫和肥鱼 · 双宠舞台」独立出来的像素木屋。两只桌宠会相约下五子棋、四子棋，看小电视，听唱片。聊天可约局、查战绩、派工采集和搭房子。支持独立双宠、全屏后台与舞台原窗跟进。下棋与娱乐用本地规则，可选双宠模型商量建家，可能计费。",
     "locales": {
       "zh": {
         "displayName": "地狱门 · 木头小屋",
-        "description": "独立像素风「地狱门 · 木头小屋」沙盒世界：支持 1×2 橡木门与 2×1 软床等多格方块、前背景双层建造、红石电路、工作台合成、内置与自定义蓝图、8 幕趣味演出、桌宠木屋自主生活与 12 槽自定义素材，并完整接入暮色传送门跨界直达。"
+        "description": "从「猫和肥鱼 · 双宠舞台」独立出来的像素木屋。两只桌宠会相约下五子棋、四子棋，看小电视，听唱片。聊天可约局、查战绩、派工采集和搭房子。支持独立双宠、全屏后台与舞台原窗跟进。下棋与娱乐用本地规则，可选双宠模型商量建家，可能计费。"
       },
       "en": {
         "displayName": "Nether Portal · Wooden Cabin",
-        "description": "Standalone pixel-craft Wooden Cabin sandbox World for Coopanion: 21 interactive pixel blocks (1x2 oak door, 2x1 cozy bed, redstone, workbench crafting, slime bounce pads, gravity sand, safe fireworks TNT), two-layer building, 4 built-in + custom blueprints, 8 interactive skits, autonomous solo/duo pet cabin life, 12 custom art slots, and direct Twilight Portal cross-world integration."
+        "description": "A pixel cabin spun out of Cat and Whale · Duo Stage. Two pets take turns at Gomoku and Four in a Row, watch pixel TV and listen to a record. Chat to invite them, check scores, gather materials or build a home. Supports standalone pairs, fullscreen and in-window Duo Stage visits. Games run locally. Optional AI building plans may incur charges."
       }
     },
     "tags": [
@@ -54,6 +54,12 @@
       "creative"
     ],
     "icon": "assets/icon.png",
+    "screenshots": [
+      "assets/parlor.png",
+      "assets/home-gather.png",
+      "assets/home-ready.png",
+      "assets/night.png"
+    ],
     "webUiClient": "web/panel.js",
     "webUiStyle": "web/panel.css",
     "describe": "describe.json",
@@ -81,7 +87,13 @@
     "dist",
     "web",
     "assets/icon.png",
+    "assets/parlor.png",
+    "assets/home-gather.png",
+    "assets/home-ready.png",
+    "assets/night.png",
     "describe.json",
+    "ENV_PROMPT.md",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ]

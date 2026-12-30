@@ -1,0 +1,72 @@
+@import url("./cabin-parlor-art.css");
+
+#cabin-hotbar button[data-action="parlor"] {
+  background:#303b5b; border-color:#728eb2; color:#fff0be;
+  display:flex; align-items:center; gap:4px; padding:4px 7px;
+}
+#cabin-hotbar button[data-action="parlor"]:hover { background:#465a7e; border-color:#ffcf71; }
+.parlor-icon { width:25px; height:21px; }
+#cabin-parlor { width:478px; background:linear-gradient(150deg,#3c2823fa,#24191cf7); border-color:#dca463; }
+#cabin-parlor .parlor-choices {
+  display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+}
+#cabin-parlor .parlor-choices button {
+  text-align:left; display:flex; align-items:center; gap:10px; padding:9px;
+  border-radius:9px; background:linear-gradient(150deg,#77483782,#503325); color:#ffe8bf;
+}
+#cabin-parlor .parlor-choices button[data-kind=four] { background:linear-gradient(150deg,#284f57,#252d40); }
+#cabin-parlor .parlor-choices button[data-kind=tv] { background:linear-gradient(150deg,#50567a,#2d263e); }
+#cabin-parlor .parlor-choices button[data-kind=record] { background:linear-gradient(150deg,#794451,#43242c); }
+#cabin-parlor .parlor-choices button:enabled:is(:hover,:focus-visible) { border-color:#ffe288; filter:brightness(1.13); }
+#cabin-parlor .parlor-sample { display:block; width:39%; aspect-ratio:6/5; }
+#cabin-parlor .parlor-choices strong { font-size:15px; }
+#cabin-parlor .parlor-choices small { margin-top:4px; font-weight:400; color:#efd8c7; white-space:normal; }
+#cabin-parlor .parlor-results {
+  margin:12px 0 10px; display:flex; flex-wrap:wrap; gap:5px 14px; align-items:center; padding:10px 12px;
+  background:#1a1117aa; border:1px solid #bd8e612e; border-radius:8px; overflow-wrap:anywhere;
+}
+#cabin-parlor .parlor-results strong { color:var(--gold); }
+#cabin-parlor .parlor-results small { flex-basis:100%; }
+#cabin-parlor [aria-pressed=true] { color:#ceffbf; border-color:#8eae72; background:#355239; }
+.cabin-parlor-piece {
+  position:absolute; translate:-50% -100%; pointer-events:none; transform-origin:bottom center;
+  filter:drop-shadow(0 3px 1px #210e0a7a);
+}
+.cabin-parlor-piece > svg { overflow:visible; }
+.cabin-parlor-live {
+  position:fixed; z-index:43; left:50%; top:68px; translate:-50% 0; pointer-events:auto;
+  max-width:calc(100vw - 18px); width:max-content; padding:7px 9px 7px 13px;
+  display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px 18px;
+  border:1px solid #c69a65; border-radius:11px; background:linear-gradient(115deg,#3a261ff5,#281b1bf5);
+  box-shadow:inset 0 2px #ffe7b314,0 5px 12px #1a081650;
+}
+.parlor-now { display:flex; flex-direction:column; gap:1px; max-width:min(270px,60vw); }
+.parlor-now strong { color:var(--gold); font-size:14px; }
+.parlor-now span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:500; color:#fae2c9; }
+.parlor-controls { display:flex; gap:5px; }
+.parlor-controls [data-action="watch-stop"] { color:#edcdb2; }
+.parlor-controls [data-action="watch-rematch"] { background:#395537; color:#e0ffbe; }
+.parlor-closeup {
+  position:absolute; top:calc(100% + 6px); left:50%; translate:-50% 0; pointer-events:none;
+  width:min(38vw, 41vh, 330px); height:min(31.66vw, 34.16vh, 275px);
+  filter:drop-shadow(0 5px 6px #180a0a77);
+}
+@media (max-width:1210px) {
+  .cabin-parlor-live { top:116px; }
+  .parlor-closeup { width:min(50vw, 36vh); height:min(41.66vw, 30vh); }
+}
+@media (max-width:960px) { .parlor-icon { display:none; } }
+@media (max-width:520px), (max-height:540px) {
+  #cabin-parlor .parlor-choices button { padding:5px; gap:5px; }
+  #cabin-parlor .parlor-choices small { font-size:11px; }
+  .parlor-now strong { font-size:12px; }
+  .cabin-parlor-live { gap:5px 8px; padding:4px 6px; }
+  .cabin-parlor-live button { padding:4px 6px; min-height:28px; }
+}
+@media (max-height:540px) and (min-width:530px) {
+  #cabin-parlor { padding:8px 10px; }
+  #cabin-parlor header { margin-bottom:6px; }
+  #cabin-parlor .parlor-sample { width:54px; }
+  #cabin-parlor .parlor-results { margin:6px 0; padding:6px; gap:3px 10px; }
+  .parlor-closeup { left:auto; right:calc(100% + 12px); top:0; translate:0; width:min(18vw,38vh); height:min(15vw,31.66vh); }
+}

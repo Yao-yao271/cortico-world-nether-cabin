@@ -229,7 +229,9 @@ test('pet landing springs, reduced motion skips frames, teardown clears pending 
   room.enter();
   const [{x,y}] = room.getBlocks();
   room.onPetDropped('host',x,y);
-  assert.equal(placements[0][3],y-24);
+  const halfCell = innerHeight - 64 - y; // The block centre is half a cell above the floor.
+  assert.equal(halfCell,18);
+  assert.equal(placements[0][3],y-halfCell);
   assert.ok(sounds.includes('slimeBounce'));
   assert.ok(stats().raf>0 && stats().timers>0 && stats().listeners>0);
   room.prepareExit();

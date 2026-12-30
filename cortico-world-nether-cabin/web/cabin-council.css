@@ -1,0 +1,152 @@
+.cabin-home-board[data-phase=council] {
+  --badge-size:36px;
+  padding:0 7px;
+  border:2px solid #c58d51;
+  border-radius:9px;
+  background:linear-gradient(140deg,#553525,#392324 78%);
+  box-shadow:0 0 0 2px #281822,0 5px #27191fe0,0 10px 24px #170b1659,inset 0 2px #ffdfac36;
+  color:#ffedc7;
+}
+.cabin-home-board[data-phase=council] :is(.council-heading,.council-note,.council-card,.council-pause) {
+  display:flex;
+  align-items:center;
+  gap:7px;
+}
+.cabin-home-board[data-phase=council] .council-heading {
+  min-height:36px;
+  padding:3px 5px;
+  white-space:nowrap;
+}
+.cabin-home-board[data-phase=council] .council-art {
+  display:block;
+  flex:none;
+  width:24px;
+  height:24px;
+}
+.cabin-home-board[data-phase=council] .council-title {
+  font-size:14px;
+  letter-spacing:1px;
+}
+.cabin-home-board[data-phase=council] .council-mode {
+  padding:2px 7px;
+  border-radius:4px;
+  background:#ffce7f;
+  box-shadow:inset 0 -2px #69272526;
+  color:#572e1d;
+  font-size:12px;
+}
+.cabin-home-board[data-phase=council] .council-mode[data-mode=live] { background:#a9eed3; color:#133934; }
+.cabin-home-board[data-phase=council] .council-pause { margin-left:auto; gap:5px; font-size:12px; }
+.cabin-home-board[data-phase=council] kbd {
+  padding:0 5px;
+  border:1px solid #dfa762;
+  border-bottom-width:2px;
+  border-radius:4px;
+  background:#2f1d1e;
+  font:700 12px/16px Consolas,monospace;
+}
+.cabin-home-board[data-phase=council] .council-page {
+  padding:7px 8px;
+  border-radius:4px;
+  background:
+    repeating-linear-gradient(90deg,#f2c1811c 0 1px,transparent 1px 12px),
+    linear-gradient(110deg,#ffecc4,#fff2d2 52%,#f9dfad);
+  color:#42251d;
+  box-shadow:inset 0 1px #fffcdf,0 2px #cc8a51;
+}
+.cabin-home-board[data-phase=council] .council-places {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:6px;
+}
+.cabin-home-board[data-phase=council] .council-card {
+  position:relative;
+  justify-content:center;
+  border-radius:5px;
+  border:1px solid #ca9b64;
+  padding:4px 2px;
+  background:#ffe2a877;
+  box-shadow:inset 0 1px #fff8df,0 1px #c587403d;
+}
+.cabin-home-board[data-phase=council] .council-card .council-art { width:var(--badge-size); height:var(--badge-size); }
+.cabin-home-board[data-phase=council] .council-place { min-width:0; }
+.cabin-home-board[data-phase=council] .council-place :is(strong,small) {
+  display:block;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.cabin-home-board[data-phase=council] .council-place small { font-size:11px; font-weight:500; opacity:.88; }
+.cabin-home-board[data-phase=council] .council-card[data-choice=proposed] {
+  background:#ffd880;
+  border-color:#b36829;
+  box-shadow:inset 0 0 0 1px #ffb749;
+}
+.cabin-home-board[data-phase=council] .council-card[data-choice=chosen] {
+  color:#fff6ce;
+  background:#24564d;
+  border-color:#123d38;
+  box-shadow:inset 0 0 0 2px #72b299;
+}
+.cabin-home-board[data-phase=council] .cabin-council-line {
+  display:grid;
+  grid-template-columns:minmax(0,17%) minmax(0,1fr);
+  align-items:baseline;
+  gap:7px;
+  padding-top:5px;
+  margin-top:4px;
+  border-top:1px dashed #b584546b;
+}
+.cabin-home-board[data-phase=council] .council-name {
+  justify-self:start;
+  max-width:100%;
+  padding:1px 6px;
+  border-radius:3px;
+  color:#ffffea;
+  background:#27675b;
+  font-size:12px;
+  overflow:hidden;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.cabin-home-board[data-phase=council] [data-role=guest] .council-name { background:#804561; }
+.cabin-home-board[data-phase=council] .council-words {
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
+  overflow-wrap:anywhere;
+  unicode-bidi:plaintext;
+  font-weight:500;
+}
+.cabin-home-board[data-phase=council] .council-note {
+  min-height:34px;
+  padding:3px 4px 1px;
+  justify-content:center;
+  white-space:nowrap;
+}
+.cabin-home-board[data-phase=council] :is(.council-route,.council-who) {
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.cabin-home-board[data-phase=council] :is(.council-result,.council-who) { color:#ffda85; }
+@media (max-width:460px), (max-height:555px) {
+  .cabin-home-board[data-phase=council] { --badge-size:26px; padding:0 5px; font-size:12px; }
+  .cabin-home-board[data-phase=council] :is(.council-heading,.council-note) { min-height:28px; padding:2px; gap:5px; }
+  .cabin-home-board[data-phase=council] .council-page { padding:5px; }
+  .cabin-home-board[data-phase=council] .council-places { gap:4px; }
+  .cabin-home-board[data-phase=council] .council-card { padding:2px; gap:4px; }
+  .cabin-home-board[data-phase=council] .council-place small { display:none; }
+  .cabin-home-board[data-phase=council] .cabin-council-line { padding-top:2px; margin-top:2px; gap:4px; }
+  .cabin-home-board[data-phase=council] .council-name { font-size:11px; padding:0 4px; }
+}
+@media (max-width:374px) {
+  .cabin-home-board[data-phase=council] { --badge-size:20px; }
+  .cabin-home-board[data-phase=council] .council-title { display:none; }
+}
+@media (max-height:425px) {
+  .cabin-home-board[data-phase=council] .cabin-council-line:not(:last-child) .council-words { -webkit-line-clamp:1; }
+}
+@media (max-height:390px) {
+  .cabin-home-board[data-phase=council] .cabin-council-line:not(:last-child) { display:none; }
+}

@@ -1,0 +1,59 @@
+html[data-view="desktop"], html[data-view="desktop"] body { background: transparent; }
+html[data-view="desktop"] #cabin-standalone-bar,
+#porch[hidden], #porch [hidden], #cabin-pets[hidden] { display: none !important; }
+html[data-view="desktop"].simulated {
+  background: radial-gradient(ellipse at 69% 94%, #d29987 0%, transparent 40%),
+    radial-gradient(ellipse at 29% 75%, #664288, transparent 57%),
+    linear-gradient(169deg, #141337 4%, #463267 60%, #936d85);
+}
+.simulated body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(1px 1px at 14% 23%, #fff3ba 98%, transparent) 0 0 / 139px 139px,
+    radial-gradient(1px 1px at 53% 19%, #dce8ff 99%, transparent) 0 0 / 201px 201px;
+  opacity: .5; mask-image: linear-gradient(black, transparent 83%);
+}
+.simulated body::after {
+  content: ""; position: fixed; inset: auto 0 0; height: 55px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 78px, #17102855 78px 80px), linear-gradient(#644064, #30203e);
+  border-top: 4px solid #eead89; box-shadow: inset 0 4px #ffe0ba33;
+}
+#porch {
+  position: fixed; inset: 0; pointer-events: none; z-index: 19;
+  font: 13px/1.5 "Microsoft YaHei UI", sans-serif; color: #fff1d7;
+}
+#porch button { font: inherit; color: inherit; cursor: pointer; pointer-events: auto; touch-action: none; }
+#porch button:focus-visible { outline: 2px solid #ffe0a0; outline-offset: 3px; }
+#porch-door {
+  position: absolute; bottom: var(--floor, 55px); left: 16%; width: 88px; height: 112px;
+  transform: translateX(-50%); filter: drop-shadow(0 3px 9px #3b174b82);
+}
+#door-enter { position: absolute; inset: 0; padding: 0; border: none; background: none; }
+#porch-door svg, #porch-door img { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; }
+#porch-door.near #door-enter, #door-enter:hover { filter: drop-shadow(0 1px 15px #b55ffb); }
+#door-enter::after {
+  content: "进屋"; position: absolute; top: 53%; left: 50%; transform: translate(-50%, -50%);
+  white-space: nowrap; letter-spacing: 2px; font-weight: 700; text-shadow: 0 1px 3px #271136;
+}
+#porch button:not(#door-enter), #porch-message, #porch-preview {
+  border: 1px solid #d9aded; background: #231930f5; border-radius: 9px;
+  padding: 6px 13px; box-shadow: 0 3px 7px #1f112e4d;
+}
+#porch button:not(#door-enter):hover { background: #56326b; }
+#door-stow {
+  position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); white-space: nowrap;
+}
+#door-recall { position: absolute; bottom: calc(var(--floor, 55px) + 8px); right: 24px; }
+#door-recall::before { content: ""; display: inline-block; width: 9px; height: 13px; margin-right: 7px;
+  vertical-align: -3px; background: #b479fd; border: 2px solid #664191; }
+#porch-message { position: absolute; bottom: calc(var(--floor, 55px) + 176px); left: 50%; transform: translateX(-50%); }
+#porch-preview { position: absolute; top: 18px; left: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-right: 18px; }
+#porch-preview span { color: #cebcd7; }
+html:not(.simulated) #porch-preview {
+  top: auto; bottom: calc(var(--floor, 55px) + 160px); padding: 0; margin: 0; border: 0;
+}
+html:not(.simulated) #porch-preview > :not(button) { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  #door-enter .pv-tile { animation: porch-drift 2.8s ease-in-out infinite alternate; }
+  #door-enter .pv-tile.b, #door-enter .pv-tile.d { animation-delay: -2s; }
+}
+@keyframes porch-drift { to { transform: translateY(-5px); opacity: .14; } }

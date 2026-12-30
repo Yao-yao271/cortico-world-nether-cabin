@@ -476,6 +476,9 @@ export function legacyLayout(mode, cols) {
   }));
 }
 
+export const ROOM_SCALES = [60, 75, 100];
+export const baseCellSize = (width, reserve) => clamp(Math.floor((width-reserve-48)/14),40,48);
+
 export class CabinBlockField {
   constructor({ width=1280, height=720, floor=44, cellSize, portalRightReserve=168,
     maxBlocks=240, supplyMode='creative', quotas, inventory } = {}) {
@@ -495,13 +498,14 @@ export class CabinBlockField {
 
   resize({ width=this.width, height=this.height, floor=this.floor } = {}) {
     Object.assign(this, {width,height,floor});
-    this.cellSize = this.fixedSize || clamp(Math.floor((width-this.portalRightReserve-48)/14),40,48);
+    this.cellSize = this.fixedSize || baseCellSize(width, this.portalRightReserve);
     const available = Math.max(6, Math.floor((width-this.portalRightReserve-32)/this.cellSize));
     this.maxRows = this.maxTiers = clamp(Math.floor((height-floor-96)/this.cellSize),6,11);
-    // Keep the sparse layout intact when a small window cannot contain it.
+    // A fitted room already adapts its tile size. Moving columns would corrupt saved
+    // coordinates and undo snapshots when a window temporarily becomes too narrow.
     const left = Math.min(...this.blocks.map(b => b.col), Infinity);
     const right = Math.max(...this.blocks.map(b => b.col + blockDims(b.type).w - 1), -1);
-    const shift = Math.max(0, Math.min(left, right + 1 - available));
+    const shift = this.fixedSize ? 0 : Math.max(0, Math.min(left, right + 1 - available));
     this.cols = Math.max(available, right + 1 - shift);
     this.originX = Math.max(8, Math.round((width-this.portalRightReserve-available*this.cellSize)/2));
     this.grid.clear();

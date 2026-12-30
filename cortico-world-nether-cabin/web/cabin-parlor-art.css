@@ -1,0 +1,46 @@
+.cabin-parlor-art { display:block; width:100%; height:100%; pointer-events:none; }
+/* The cabin menu sizes every descendant svg to 100%. Keep the CRT viewport inset. */
+.cabin-parlor-art > svg[overflow] { width:70px; height:42px; overflow:hidden; }
+.cabin-parlor-art .parlor-grid { shape-rendering:geometricPrecision; }
+.cabin-parlor-art .parlor-cloud { animation:cabin-parlor-cloud 11s steps(10) infinite alternate; }
+.cabin-parlor-art .parlor-shimmer { animation:cabin-parlor-shimmer 1.4s steps(4) infinite alternate; }
+.cabin-parlor-art .parlor-boat { animation:cabin-parlor-boat 12s steps(34) infinite alternate; }
+.cabin-parlor-art .parlor-flies { animation:cabin-parlor-flies 2.7s steps(8) infinite alternate; }
+.cabin-parlor-art .parlor-train { animation:cabin-parlor-train 6.5s steps(125) -3.1s infinite; }
+.cabin-parlor-art .parlor-steam { animation:cabin-parlor-steam 1.3s steps(7) infinite; }
+.cabin-parlor-art .parlor-snow { animation:cabin-parlor-snow 1.8s steps(10) infinite; }
+.cabin-parlor-art .parlor-spin { animation:cabin-parlor-spin 2.2s steps(36) infinite; }
+.cabin-parlor-art .parlor-level {
+  transform-box:fill-box; transform-origin:bottom;
+  animation:cabin-parlor-level .48s steps(4) infinite alternate;
+}
+.cabin-parlor-art .parlor-note { animation:cabin-parlor-note 1.8s steps(12) infinite; }
+.cabin-parlor-art .parlor-late { animation-delay:-1.2s; }
+.cabin-parlor-art .parlor-beat { animation-delay:-.6s; }
+.cabin-parlor-art .parlor-drop { animation:cabin-parlor-drop .25s steps(6); }
+
+@keyframes cabin-parlor-cloud { to { transform:translateX(10px); } }
+@keyframes cabin-parlor-shimmer { to { transform:translateX(4px); opacity:.45; } }
+@keyframes cabin-parlor-boat {
+  0% { transform:translate(-5px,1px); }
+  50% { transform:translate(12px,-1px); }
+  100% { transform:translate(29px,1px); }
+}
+@keyframes cabin-parlor-flies { to { transform:translate(5px,-4px); opacity:.26; } }
+@keyframes cabin-parlor-train { from { transform:translateX(-55px); } to { transform:translateX(76px); } }
+@keyframes cabin-parlor-steam { to { transform:translate(-6px,-5px); opacity:0; } }
+@keyframes cabin-parlor-snow { to { transform:translate(-3px,10px); } }
+@keyframes cabin-parlor-spin { to { transform:rotate(360deg); } }
+@keyframes cabin-parlor-level { to { transform:scaleY(.36); } }
+@keyframes cabin-parlor-note {
+  0% { transform:translate(0,7px); opacity:.45; }
+  45% { opacity:1; }
+  100% { transform:translate(4px,-4px); opacity:.28; }
+}
+@keyframes cabin-parlor-drop { from { transform:translateY(-6px); opacity:.4; } }
+
+.is-still .cabin-parlor-art g { animation-play-state:paused; }
+:root[data-motion="low"] .cabin-parlor-art g[class] { animation:none; }
+@media (prefers-reduced-motion:reduce) {
+  .cabin-parlor-art g[class] { animation:none; }
+}
