@@ -1,13 +1,24 @@
 // Standalone Wooden Cabin page controller: mounts createCabinWorld, renders animated
 // solo/duo SVG pets with drag-and-drop & speech bubbles, manages custom art & SFX.
 import { createCabinWorld } from './cabin-world.js';
+import { cabinClock } from './cabin-clock.js';
 import { mountCabinFigure } from './cabin-figure.js';
 import { CUSTOM_ART_SLOTS, CUSTOM_ART_LABELS, customArtUrl } from './custom-art.js';
 import { createSfx } from './sound.js';
 
+const desktopView = document.documentElement.dataset.view === 'desktop';
+const roomData = document.documentElement.dataset.stageRoom;
+const stageRoom = roomData ? JSON.parse(decodeURIComponent(roomData)) : null;
+let stageReady = false;
+function notifyStage(event) {
+  if (stageRoom && window.parent !== window) {
+    window.parent.postMessage({type:'duo-cabin:' + event, visitNonce:stageRoom.visitNonce}, stageRoom.origin);
+  }
+}
 const FLOOR_HEIGHT = 64;
 const PET_W = 88;
 const PET_H = 88;
+let petScale = 1;
 const PAT_LINES = {
   host: ['喵呜～摸摸头好舒服！', '呼噜呼噜～一起搭房子吧！', '嘿嘿，今天想盖什么呀？'],
   guest: ['呜噜～拍拍小尾巴！', '泡泡冒出来啦～', '我想去蹦黏液块！'],
@@ -30,6 +41,25 @@ const btnReenter = document.getElementById('btn-reenter');
 const btnClosePage = document.getElementById('btn-close-page');
 
 const sfx = createSfx({ storageKey: 'nether-cabin.sound.v1', volume: 0.55 });
+let record;
+function syncRecord() {
+  if (record) record.muted=!sfx.isOn() || cabinClock.background || document.hidden;
+}
+function playRecord(unavailable) {
+  record?.pause();
+  const song=record=new Audio('/web/pine-needle.mp3');
+  song.volume=.56;
+  syncRecord();
+  void song.play().catch(()=>{ if (record===song) unavailable(); });
+  return ()=>{
+    if (record===song) record=null;
+    song.pause();
+    song.removeAttribute('src');
+    song.load();
+  };
+}
+let roomWidth = window.innerWidth, roomHeight = window.innerHeight;
+const walkWidth = () => cabinClock.background ? roomWidth : window.innerWidth;
 let audioUnlocked = false;
 function unlockAudio() {
   if (audioUnlocked) return;
@@ -41,6 +71,7 @@ window.addEventListener('keydown', unlockAudio, { passive: true });
 
 let visit;
 let source;
+let councilMode='off';
 function authHeaders(extra = {}) {
   return { Authorization: `Bearer ${token}`, ...(visit !== undefined && { 'x-cabin-visit': String(visit) }), ...extra };
 }
@@ -55,6 +86,27 @@ async function apiJson(url, options = {}) {
     throw new Error(data.reason || `请求失败（HTTP ${res.status}）`);
   }
   return data;
+}
+
+async function consult(styles,signal,onReply) {
+  const res=await fetch('/api/cabin/council',{
+    method:'POST',headers:authHeaders({'content-type':'application/json'}),body:JSON.stringify({styles}),signal,
+  });
+  if (!res.ok || !res.body) return null;
+  const reader=res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer='',plan;
+  for (;;) {
+    const {done,value}=await reader.read();
+    if (done) return plan;
+    buffer+=value;
+    const lines=buffer.split('\n');
+    buffer=lines.pop();
+    for (const line of lines) {
+      const item=JSON.parse(line);
+      if (item.reply) onReply(item.reply);
+      if (item.plan) plan=item.plan;
+    }
+  }
 }
 
 function kittenSvg(expr = 'stand', gaze = null, face = 1) {
@@ -106,8 +158,8 @@ function kittenSvg(expr = 'stand', gaze = null, face = 1) {
     <path d="M23 76 C10 74 8 56 17 53 C24 51 22 61 18 62 C16 63 17 69 27 68" fill="#c7b2f2" stroke="#533d72" stroke-width="2.4" stroke-linecap="round"/>
     <!-- Body -->
     <ellipse cx="48" cy="70" rx="23" ry="18" fill="#fffaf2" stroke="#533d72" stroke-width="2.4"/>
-    <ellipse cx="38" cy="83" rx="6.5" ry="4.5" fill="#fffaf2" stroke="#533d72" stroke-width="2.2"/>
-    <ellipse cx="58" cy="83" rx="6.5" ry="4.5" fill="#fffaf2" stroke="#533d72" stroke-width="2.2"/>
+    <ellipse class="cabin-paw" cx="38" cy="83" rx="6.5" ry="4.5" fill="#fffaf2" stroke="#533d72" stroke-width="2.2"/>
+    <ellipse class="cabin-paw" cx="58" cy="83" rx="6.5" ry="4.5" fill="#fffaf2" stroke="#533d72" stroke-width="2.2"/>
     <!-- Head & Ears -->
     <path d="M24 38 Q22 18 32 13 Q39 14 45 25 Q53 23 60 26 Q69 13 74 16 Q79 25 74 42 C80 61 65 70 49 69 C30 68 18 57 24 38Z" fill="#fffaf2" stroke="#533d72" stroke-width="2.4" stroke-linejoin="round"/>
     <path d="M24 38 Q23 19 32 14 Q39 15 44 26 Q51 24 56 27 C55 34 49 38 41 37 C32 36 29 46 23 44Z" fill="#d7c2fc"/>
@@ -175,7 +227,7 @@ function whaleSvg(expr = 'stand', gaze = null, face = 1) {
     <!-- Cream belly -->
     <path d="M20 67 C34 73 48 64 62 69 Q71 72 79 71 C67 84 31 87 20 67Z" fill="#f0fbff"/>
     <!-- Side flipper -->
-    <path d="M68 63 Q79 72 70 78 Q59 81 55 70" fill="#89c9ff" stroke="#464b82" stroke-width="2.2" stroke-linecap="round"/>
+    <path class="cabin-flipper" d="M68 63 Q79 72 70 78 Q59 81 55 70" fill="#89c9ff" stroke="#464b82" stroke-width="2.2" stroke-linecap="round"/>
     <!-- Highlight -->
     <path d="M32 38 Q40 33 50 34" stroke="#e0f7ff" stroke-width="3.6" fill="none" stroke-linecap="round"/>
     <!-- Cheeks & Face -->
@@ -194,7 +246,9 @@ let dragState = null;
 let pendingSave = Promise.resolve();
 let leaving = false;
 let loaded = false;
+let closingPage = false, finalSave, standalone;
 let superseded = false;
+let returnToDesktop, visitPoll;
 
 const pets = {
   host: createPetRecord('host', '猫猫', 'kitten', 0.36),
@@ -233,6 +287,7 @@ function createPetRecord(role, name, figure, fracX) {
     expr: 'stand',
     gaze: null,
     airborne: false,
+    gait: null,
     walkRaf: null,
     walkCancel: null,
     exprTimer: null,
@@ -247,7 +302,7 @@ function createPetRecord(role, name, figure, fracX) {
 
 function renderPetArtwork(pet) {
   const effectiveExpr = pet.pose === 'sleep' ? 'sleep' : pet.expr;
-  if (pet.renderer) pet.renderer.update(pet.pose, effectiveExpr);
+  if (pet.renderer) pet.renderer.update(pet.pose, effectiveExpr, pet.gait);
   if (pet.fallback.hidden) return;
   pet.fallback.innerHTML = pet.figure === 'whale'
     ? whaleSvg(effectiveExpr, pet.gaze, pet.face)
@@ -262,7 +317,12 @@ function updateArrival() {
   arrival.hidden = !source || source === 'cabin';
   arrival.textContent = loading ? '正在穿门…' : linked.length === roles.length ? `来自${label}`
     : linked.length ? `${label} + 木屋伙伴` : '使用木屋形象';
-  arrival.title = roles.map(role => pets[role].name).join(' · ');
+  arrival.title = roles.map(role => pets[role].name).join(' · ') + (councilMode==='live'
+    ? '。建家时可使用各自的聊天模型与会话上下文。':'。当前使用本地规则，不调用聊天模型。');
+  if (stageRoom && loaded && !loading && !stageReady && !leaving) {
+    stageReady = true;
+    notifyStage('ready');
+  }
 }
 
 function receivePet(pet, visitor) {
@@ -283,6 +343,7 @@ function receivePet(pet, visitor) {
     }
     updateArrival();
   });
+  pet.renderer.update(pet.pose, pet.expr, pet.gait);
 }
 
 function syncPetElement(pet) {
@@ -293,7 +354,10 @@ function syncPetElement(pet) {
   pet.el.classList.toggle('airborne', pet.airborne);
   if (pet.bubbleEl) {
     pet.bubbleEl.style.left = `${Math.max(120, Math.min(window.innerWidth - 120, pet.x))}px`;
-    pet.bubbleEl.style.top = `${Math.max(76, pet.y - (pet.pose === 'sleep' ? 54 : PET_H + 8))}px`;
+    const other = pets.host;
+    const lift = pet.role === 'guest' && other.bubbleEl && Math.abs(pet.x - other.x) < 225 &&
+      Math.abs(pet.y - other.y) < 100 ? 62 : 0;
+    pet.bubbleEl.style.top = `${Math.max(100, pet.y - (pet.pose === 'sleep' ? 54 : PET_H) * petScale - 8 - lift - pet.bubbleLift)}px`;
   }
 }
 
@@ -347,7 +411,7 @@ function clearBubble(role) {
   pet.bubbleEl = null;
 }
 
-function showBubble(role, text, ms = 2500) {
+function showBubble(role, text, ms = 2500, lift = 0) {
   const pet = pets[role];
   if (!pet || !getActiveRoles().includes(role) || !text) return;
   clearBubble(role);
@@ -356,14 +420,16 @@ function showBubble(role, text, ms = 2500) {
   node.textContent = text;
   document.body.append(node);
   pet.bubbleEl = node;
+  pet.bubbleLift = lift;
   syncPetElement(pet);
+  if (role === 'host' && pets.guest.bubbleEl) syncPetElement(pets.guest);
   pet.bubbleTimer = setTimeout(() => clearBubble(role), Math.max(1200, ms));
 }
 
 function stopWalk(role) {
   const pet = pets[role];
   if (!pet) return;
-  if (pet.walkRaf) cancelAnimationFrame(pet.walkRaf);
+  if (pet.walkRaf) cabinClock.cancel(pet.walkRaf);
   pet.walkRaf = null;
   pet.el.classList.remove('walking', 'running');
   if (pet.walkCancel) {
@@ -379,7 +445,7 @@ function walkRole(role, destX, { run = false, yPx, timeoutMs = 4000 } = {}) {
   stopWalk(role);
   const startX = pet.x;
   const startY = pet.y;
-  const targetX = Math.max(40, Math.min(window.innerWidth - 40, destX));
+  const targetX = Math.max(40 * petScale, Math.min(walkWidth() - 40 * petScale, destX));
   const targetY = Number.isFinite(yPx) ? yPx : startY;
   const dist = Math.abs(targetX - startX);
   if (dist < 2) {
@@ -392,8 +458,9 @@ function walkRole(role, destX, { run = false, yPx, timeoutMs = 4000 } = {}) {
   if (pet.pose !== 'stand') {
     pet.pose = 'stand';
     pet.expr = 'stand';
-    renderPetArtwork(pet);
   }
+  pet.gait = run ? 'run' : 'walk';
+  renderPetArtwork(pet);
   pet.el.classList.add(run ? 'running' : 'walking');
   const speed = run ? 190 : 118;
   const duration = Math.min(timeoutMs, Math.max(120, (dist / speed) * 1000));
@@ -407,23 +474,49 @@ function walkRole(role, destX, { run = false, yPx, timeoutMs = 4000 } = {}) {
       done = true;
       pet.walkRaf = null;
       pet.walkCancel = null;
+      pet.gait = null;
+      pet.renderer?.update(pet.pose, pet.expr, null);
       pet.el.classList.remove('walking', 'running');
       resolve(outcome);
     };
     pet.walkCancel = () => finish('cancelled');
     const step = (now) => {
       if (done || draggingRole === role) return finish('cancelled');
-      elapsed += Math.max(0, Math.min(42, now - previous));
+      elapsed += cabinClock.delta(now - previous);
       previous = now;
       const progress = Math.min(1, elapsed / duration);
       pet.x = startX + (targetX - startX) * progress;
       pet.y = startY + (targetY - startY) * progress;
       syncPetElement(pet);
-      if (progress < 1) pet.walkRaf = requestAnimationFrame(step);
+      if (progress < 1) pet.walkRaf = cabinClock.request(step);
       else finish('arrived');
     };
-    pet.walkRaf = requestAnimationFrame(step);
+    pet.walkRaf = cabinClock.request(step);
   });
+}
+
+async function walkThroughDoor(portal) {
+  if (!portal || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const roles = getActiveRoles().sort((a,b) => Math.abs(pets[a].x - portal.x) - Math.abs(pets[b].x - portal.x));
+  const gate = document.querySelector('.cabin-return-portal');
+  showBubble(roles[0], roles.length > 1 ? '走啦，穿门回桌面咯！' : '穿门回桌面啦！', 1800);
+  const walks = roles.map(async role => {
+    const pet = pets[role];
+    const direction = Math.sign(pet.x - portal.x);
+    const x = portal.x + direction * Math.min(portal.width * .25, Math.abs(pet.x - portal.x));
+    const duration = Math.max(180, Math.abs(pet.x - x) * 2000 / Math.max(1, innerWidth));
+    setBedPose(role, null);
+    await walkRole(role, x, { yPx:portal.y + portal.height / 2, timeoutMs:duration });
+    clearBubble(role);
+    sfx.cue('portal');
+    gate?.animate([{filter:'brightness(1.8)'},{filter:'brightness(1)'}], {duration:280});
+    await pet.el.animate([{opacity:1}, {opacity:0, transform:'translate(-50%, -100%) scale(.32)'}],
+      {duration:195, easing:'ease-in', fill:'forwards'}).finished;
+  });
+  // A throttled or hidden iframe must not block the real leave receipt.
+  let timer;
+  try { await Promise.race([Promise.all(walks), new Promise(resolve => { timer = setTimeout(resolve, 2500); })]); }
+  finally { clearTimeout(timer); for (const role of roles) stopWalk(role); }
 }
 
 function setPetPose(role, pose) {
@@ -463,6 +556,24 @@ const cabin = createCabinWorld({
   floorOffset: () => FLOOR_HEIGHT,
   getMotionMode: () => (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'low' : 'high'),
   getRoles: getActiveRoles,
+  getName: role => pets[role]?.name,
+  consult, councilMode:()=>councilMode,
+  getPetFacing: role => pets[role]?.face,
+  nod(role) {
+    const p=pets[role];
+    p.nod?.cancel();
+    p.nod=p.body.animate([
+      {rotate:'0deg',scale:'1 1'},
+      {rotate:(p.face*7)+'deg',scale:'1.05 .90'},
+      {rotate:'0deg',scale:'1 1'},
+    ],{duration:450,easing:'ease-in-out'});
+  },
+  stopNod(role) { pets[role].nod?.cancel(); },
+  setPetScale(value) {
+    petScale = value;
+    for (const role of getActiveRoles()) syncPetElement(pets[role]);
+  },
+  clearBubble,
   getBodies() {
     const out = {};
     for (const role of getActiveRoles()) {
@@ -470,8 +581,8 @@ const cabin = createCabinWorld({
       out[role] = {
         layout: {
           x: p.x,
-          box: { x: p.x - PET_W * 0.5, y: p.y - PET_H, w: PET_W, h: PET_H },
-          duoHand: { x: p.x + p.face * 22, y: p.y - 44 },
+          box: { x: p.x - PET_W * petScale / 2, y: p.y - PET_H * petScale, w: PET_W * petScale, h: PET_H * petScale },
+          duoHand: { x: p.x + p.face * 22 * petScale, y: p.y - 44 * petScale },
         },
       };
     }
@@ -480,7 +591,7 @@ const cabin = createCabinWorld({
   placeRole(role, x, face, y, opts) {
     const p = pets[role];
     if (!p) return;
-    p.x = Math.max(36, Math.min(window.innerWidth - 36, x));
+    p.x = Math.max(36 * petScale, Math.min(walkWidth() - 36 * petScale, x));
     if (Number.isFinite(y)) p.y = y;
     if (face === 1 || face === -1) p.face = face;
     if (typeof opts?.airborne === 'boolean') p.airborne = opts.airborne;
@@ -515,7 +626,7 @@ const cabin = createCabinWorld({
   stopWalkRole: stopWalk,
   petAt,
   isDragging: (role) => draggingRole === role,
-  isBusy: () => !artDrawer.hidden || !leaveOverlay.hidden,
+  isBusy: () => btnDuo.disabled || !artDrawer.hidden || !leaveOverlay.hidden,
   showBubble,
   getLocalLinesFrequency: () => 'normal',
   canShowLocalBubble: () => true,
@@ -527,16 +638,31 @@ const cabin = createCabinWorld({
     else sfx.cue(name);
   },
   stopSound: () => sfx.stopStage('props'),
+  playRecord,
   async loadState(signal) {
     loaded = false;
-    const data = await apiJson('/api/cabin-state', { signal });
-    if (!signal.aborted) loaded = true;
-    return data.state;
+    try {
+      const data = await apiJson('/api/cabin-state', { signal });
+      if (!signal.aborted) {
+        loaded = true;
+        if (stageRoom) requestAnimationFrame(updateArrival);
+      }
+      return data.state;
+    } catch (err) {
+      if (!signal.aborted) notifyStage('error');
+      throw err;
+    }
   },
   saveState(data) {
     if (superseded) return Promise.resolve();
     const body = JSON.stringify({ op: 'saveLayout', ...data });
-    pendingSave = pendingSave.catch(() => {}).then(() => apiJson('/api/cabin-state', {
+    if (closingPage) {
+      // Use one keepalive request so an exit cannot overtake the final debounced save.
+      if (loaded && new Blob([body]).size < 60000) finalSave = body;
+      return Promise.resolve();
+    }
+    const originVisit = visit;
+    pendingSave = pendingSave.catch(() => {}).then(() => originVisit === visit && apiJson('/api/cabin-state', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body,
@@ -551,29 +677,43 @@ const cabin = createCabinWorld({
       body: JSON.stringify(command),
     });
   },
-  async onExitRequest() {
-    if (leaving) return;
-    leaving = true;
-    artDrawer.hidden = true;
-    cabin.prepareExit();
-    const saved = loaded && await pendingSave.then(() => true, () => false);
-    leaveOverlay.querySelector('p').textContent = saved
-      ? '搭建布局与蓝图已保存。可以关闭本页面回到桌面，也可以再次进屋。'
-      : '这次未能确认保存，重新进入会读取上一次成功保存的布局。';
-    try {
-      await apiJson('/api/cabin/leave', { method: 'POST' });
-    } catch {
-      leaveOverlay.querySelector('p').textContent += ' 舞台未收到离开通知，可在暮色传送门手动召回。';
-    }
-    for (const role of getActiveRoles()) clearBubble(role);
-    for (const pet of Object.values(pets)) pet.renderer?.dispose();
-    leaveOverlay.hidden = false;
-  },
+  onExitRequest: leaveRoom,
 });
+
+async function leaveRoom() {
+  if (leaving) return;
+  leaving = true;
+  visitPoll?.abort();
+  notifyStage('leaving');
+  artDrawer.hidden = true;
+  const portal = cabin.prepareExit();
+  const walk = stageRoom && walkThroughDoor(portal).catch(() => {});
+  const saved = loaded && await pendingSave.then(() => true, () => false);
+  if (walk) await walk;
+  leaveOverlay.querySelector('p').textContent = saved
+    ? '搭建布局与蓝图已保存。可以关闭本页面回到桌面，也可以再次进屋。'
+    : '这次未能确认保存，重新进入会读取上一次成功保存的布局。';
+  try {
+    await apiJson('/api/cabin/leave', { method: 'POST' });
+    notifyStage('returned');
+  } catch {
+    notifyStage('error');
+    if (returnToDesktop) return finishRoom('未能确认离开，请在面板叫回桌宠。');
+    leaveOverlay.querySelector('p').textContent += ' 舞台未收到离开通知，可在暮色传送门手动召回。';
+  }
+  if (returnToDesktop) return finishRoom(saved ? '' : '未能确认保存，请检查本机存档。');
+  for (const role of getActiveRoles()) clearBubble(role);
+  for (const pet of Object.values(pets)) pet.renderer?.dispose();
+  if (!stageRoom && saved && new URLSearchParams(location.search).get('from') === 'desktop') {
+    location.replace('/desktop');
+    return;
+  }
+  if (!stageRoom && !cabinClock.fullscreen) leaveOverlay.hidden = false;
+}
 
 // Pet pointer drag-and-drop onto cabin blocks (bed, cushion, slime, shelves)
 petsRoot.addEventListener('pointerdown', (e) => {
-  if (dragState || e.button !== 0 || !e.isPrimary) return;
+  if (leaving || dragState || e.button !== 0 || !e.isPrimary) return;
   const node = e.target.closest?.('.cabin-pet');
   if (!node) return;
   const role = node.dataset.role;
@@ -607,8 +747,8 @@ window.addEventListener('pointermove', (e) => {
     pet.el.classList.add('dragging');
     sfx.play('grab', 'touch');
   }
-  pet.x = Math.max(36, Math.min(window.innerWidth - 36, e.clientX + dragState.offsetX));
-  pet.y = Math.max(96, Math.min(window.innerHeight - FLOOR_HEIGHT, e.clientY + dragState.offsetY));
+  pet.x = Math.max(36 * petScale, Math.min(window.innerWidth - 36 * petScale, e.clientX + dragState.offsetX));
+  pet.y = Math.max(96 * petScale, Math.min(window.innerHeight - FLOOR_HEIGHT, e.clientY + dragState.offsetY));
   pet.airborne = true;
   syncPetElement(pet);
   cabin.onPetDragMove(dragState.role, pet.x, pet.y);
@@ -643,21 +783,66 @@ window.addEventListener('contextmenu', (e) => {
   cabin.contextMenu(e);
 });
 
-window.addEventListener('resize', () => {
-  for (const role of getActiveRoles()) {
-    const p = pets[role];
-    p.x = Math.max(40, Math.min(window.innerWidth - 40, p.x));
-    p.y = Math.min(window.innerHeight - FLOOR_HEIGHT, p.y);
-    syncPetElement(p);
-  }
-  cabin.onResize();
+function resizeRoom() {
+  // A minimized window can report an empty viewport. Keep the walking grid
+  // until the window has its actual dimensions again.
+  if (cabinClock.fullscreen && (cabinClock.background || !innerWidth || !innerHeight)) return;
+  roomWidth = window.innerWidth;
+  roomHeight = window.innerHeight;
+  if (cabin.isOpen() && !leaving) cabin.onResize();
+}
+window.addEventListener('resize', resizeRoom);
+if (cabinClock.fullscreen) cabinClock.watch(background => {
+  sfx.setShown(!background);
+  syncRecord();
+  if (!background && (roomWidth !== innerWidth || roomHeight !== innerHeight)) resizeRoom();
 });
 
 // Standalone toolbar controls
-btnDuo.addEventListener('click', () => {
-  if (dragState) return;
+if (cabinClock.fullscreen) {
+  const minimize = document.getElementById('btn-cabin-minimize');
+  minimize.hidden = false;
+  minimize.addEventListener('click', async () => {
+    if (leaving || visit === undefined || minimize.disabled) return;
+    minimize.disabled = true;
+    try {
+      const result = await apiJson('/api/cabin/minimize', {method:'POST'});
+      if (!result.minimized) throw Error('无法最小化');
+    } catch {
+      const original = minimize.querySelector('span');
+      const label = original.textContent;
+      original.textContent = '请按 Alt+Tab';
+      setTimeout(() => { original.textContent = label; }, 2600);
+    } finally { minimize.disabled = false; }
+  });
+}
+document.getElementById('btn-company').addEventListener('click', () => {
+  if (dragState || leaving) return;
+  artDrawer.hidden = true;
+  cabin.companions();
+});
+btnDuo.addEventListener('click', async () => {
+  if (dragState || leaving || btnDuo.disabled) return;
+  const next = !duoMode, current = visit;
+  if (standalone) {
+    btnDuo.disabled = true;
+    if (!next) pets.guest.el.hidden = true;
+    try {
+      await apiJson('/api/desktop', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: next ? 'duo' : 'solo' }),
+      });
+    } catch (err) {
+      if (leaving || current !== visit) return;
+      syncDuoVisibility();
+      showBubble('host', err.message, 2800);
+      return;
+    } finally { btnDuo.disabled = false; }
+    if (leaving || current !== visit) return;
+  }
+  cabin.cancelCompany();
   if (duoMode) cabin.onPetPressed('guest');
-  duoMode = !duoMode;
+  duoMode = next;
   syncDuoVisibility();
   if (duoMode) {
     pets.guest.x = Math.min(window.innerWidth - 130, Math.max(80, pets.host.x + 110));
@@ -675,6 +860,7 @@ function syncSoundButton() {
 btnSound.addEventListener('click', () => {
   unlockAudio();
   sfx.set(!sfx.isOn());
+  syncRecord();
   syncSoundButton();
   if (sfx.isOn()) sfx.cue('itemPop');
 });
@@ -762,7 +948,10 @@ artInput.addEventListener('change', async () => {
 
 btnArt.addEventListener('click', () => {
   artDrawer.hidden = !artDrawer.hidden;
-  if (!artDrawer.hidden) renderArtDrawer();
+  if (!artDrawer.hidden) {
+    cabin.cancelCompany();
+    renderArtDrawer();
+  }
 });
 
 btnArtClose.addEventListener('click', () => {
@@ -778,12 +967,15 @@ btnClosePage.addEventListener('click', () => {
 });
 
 window.addEventListener('pagehide', event => {
+  visitPoll?.abort();
   if (!leaveOverlay.hidden || leaving || !token || visit === undefined) return;
+  closingPage = true;
   cabin.prepareExit();
   try {
     void fetch('/api/cabin/leave', {
       method: 'POST',
-      headers: authHeaders(),
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: finalSave,
       keepalive: true,
     }).catch(() => {});
   } catch {
@@ -797,39 +989,141 @@ window.addEventListener('pageshow', event => {
 
 async function bootstrap() {
   syncSoundButton();
+  if (cabinClock.fullscreen) {
+    document.title = '全屏木屋 · 地狱门';
+    const id = Number(document.documentElement.dataset.cabinVisit);
+    if (window.parent === window && Number.isSafeInteger(id) && id > 0) return enterRoom(id);
+    return;
+  }
+  if (stageRoom && window.parent === window) return;
+  if (desktopView) {
+    const { mountDesktop } = await import('./cabin-desktop.js');
+    return mountDesktop({
+      apiJson, pets, getActiveRoles, walkRole, stopWalk, setPetPose, receivePet, showBubble,
+      clearBubble, syncPetElement, setDuo(value) { duoMode = value; syncDuoVisibility(); },
+      play: cue => sfx.cue(cue), enterRoom,
+    });
+  }
+  return enterRoom();
+}
+
+function finishRoom(message) {
+  const resume = returnToDesktop;
+  returnToDesktop = null;
+  visitPoll?.abort();
+  superseded = true;
+  cabin.destroy();
+  visit = source = undefined;
+  pendingSave = Promise.resolve();
+  loaded = false;
+  dragState = draggingRole = null;
+  petScale = 1;
+  for (const [role, pet] of Object.entries(pets)) {
+    clearBubble(role);
+    stopWalk(role);
+    pet.el.classList.remove('dragging');
+    pet.airborne = false;
+    pet.nod?.cancel();
+    pet.renderer?.dispose();
+    pet.renderer = null;
+    setBedPose(role,null);
+  }
+  return resume(message);
+}
+
+// Share the existing visit heartbeat with commands. Never overlap requests:
+// a slow old page cannot claim work or acknowledge a newer renderer's action.
+function watchRoom(attached, page) {
+  visitPoll?.abort();
+  const controller = visitPoll = new AbortController();
+  const {signal} = controller;
+  let timer, claim, ack, seq = 0;
+  signal.addEventListener('abort', () => clearTimeout(timer), {once:true});
+  const live = () => !signal.aborted && !leaving && visit === attached;
+  function replaced() {
+    controller.abort();
+    leaving = superseded = true;
+    artDrawer.hidden = true;
+    cabin.prepareExit();
+    if (returnToDesktop) return finishRoom();
+    for (const pet of Object.values(pets)) pet.renderer?.dispose();
+    leaveOverlay.querySelector('p').textContent = '这次串门结束了，小伙伴已离开木屋。';
+    leaveOverlay.hidden = false;
+  }
+  async function poll() {
+    if (!live()) return;
+    let next = 400;
+    let status = null;
+    try { if (loaded) status = cabin.chatStatus(); }
+    catch { /* A renderer in transition must still receive a recall. */ }
+    try {
+      const response = await fetch('/api/cabin/commands', {
+        method:'POST', headers:authHeaders({'content-type':'application/json','x-cabin-page':page}),
+        body:JSON.stringify({seq:++seq,status,claim,ack}),
+        signal:AbortSignal.any([signal,AbortSignal.timeout(900)]),
+      });
+      if (!live()) return;
+      if (response.status === 401 || response.status === 409) return replaced();
+      if (!response.ok) return;
+      const state = await response.json();
+      if (!live()) return;
+      if (state.visit !== attached) return replaced();
+      if (cabinClock.fullscreen && state.closing) return leaveRoom();
+      const job = state.command;
+      ack = undefined;
+      if (job && job.id === claim && Date.now() < job.expires) {
+        let result;
+        try { result = cabin.chatAction(job.cmd); } catch { /* No exception text in the receipt. */ }
+        ack = {id:job.id,ok:result?.ok === true,code:result?.code ?? 'unavailable'};
+      }
+      claim = state.offer;
+      if (claim || ack) next = 0;
+    } catch { /* Keep an unsent receipt for the next heartbeat. */ }
+    finally { if (live()) timer = setTimeout(poll,next); }
+  }
+  void poll();
+}
+
+async function enterRoom(initialVisit, resume) {
+  visitPoll?.abort();
+  visit = initialVisit;
+  returnToDesktop = resume;
+  leaving = superseded = false;
   try {
+    // Bind the first attachment to the visit that served the frame. An unattached
+    // document must never close somebody else's room during pagehide.
+    const entry = await apiJson('/api/cabin/enter', {
+      method: 'POST', headers: stageRoom ? { 'x-cabin-visit': String(stageRoom.visit) } : {},
+    });
+    visit = entry.visit;
     const meta = await apiJson('/api/cabin-meta');
-    visit = meta.visit;
+    if (meta.visit !== entry.visit || !meta.active) throw Error('这次串门已结束，请重新进屋。');
+    if (stageRoom && meta.source !== 'duo-stage') throw Error('舞台来访已变化。');
     source = meta.source;
+    councilMode=meta.council || 'off';
+    standalone = meta.mode === 'standalone';
     for (const role of ['host', 'guest']) receivePet(pets[role], meta.pets[role]);
     if (typeof meta.defaultDuo === 'boolean') duoMode = meta.defaultDuo;
     if (meta.customArt && typeof meta.customArt === 'object') customArt = meta.customArt;
-  } catch {
-    // Fall back to default names and empty custom art.
-  }
-  renderPetArtwork(pets.host);
-  renderPetArtwork(pets.guest);
-  syncPetElement(pets.host);
-  syncPetElement(pets.guest);
-  syncDuoVisibility();
-  cabin.enter({ customArt });
-  try {
-    await apiJson('/api/cabin/enter', { method: 'POST' });
-    const poll = setInterval(async () => {
-      if (leaving) return clearInterval(poll);
-      const state = await apiJson('/api/cabin/visit').catch(() => null);
-      if (!state || state.visit === visit || leaving) return;
-      clearInterval(poll);
-      leaving = true;
-      superseded = true;
-      artDrawer.hidden = true;
-      cabin.prepareExit();
-      for (const pet of Object.values(pets)) pet.renderer?.dispose();
-      leaveOverlay.querySelector('p').textContent = '这次串门结束了，小伙伴已离开木屋。';
-      leaveOverlay.hidden = false;
-    }, 2000);
-  } catch {
-    // Non-fatal.
+    renderPetArtwork(pets.host);
+    renderPetArtwork(pets.guest);
+    syncPetElement(pets.host);
+    syncPetElement(pets.guest);
+    syncDuoVisibility();
+    if (stageRoom || (cabinClock.fullscreen && source === 'duo-stage')) btnDuo.hidden = true;
+    cabin.enter({ customArt });
+    watchRoom(visit,entry.page);
+  } catch (error) {
+    leaving = true;
+    notifyStage('error');
+    if (returnToDesktop) {
+      await apiJson('/api/cabin/leave', { method:'POST' }).catch(() => {});
+      return finishRoom(error.message);
+    }
+    leaveOverlay.querySelector('h2').textContent = '暂时进不了木屋';
+    leaveOverlay.querySelector('p').textContent = error.message;
+    leaveOverlay.hidden = false;
+    return;
   }
 }
 

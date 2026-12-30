@@ -9,22 +9,28 @@ const [major, minor] = process.versions.node.split('.').map(Number);
 assert.ok(major > 22 || (major === 22 && minor >= 18), '需要 Node.js >=22.18');
 
 const name = 'cortico-world-nether-cabin';
-const version = '0.1.0';
 const root = join(import.meta.dirname, '..');
 const source = join(root, name);
-const output = join(root, 'out', version);
-const zipName = `${name}-${version}.zip`;
 
 // package.json 允许整目录，发布包只取逐项审核过的文件，避免混入存档和本地调试文件。
-const fixed = ['LICENSE', 'README.md', 'assets/icon.png', 'describe.json'];
+const screenshots = ['assets/parlor.png', 'assets/home-gather.png', 'assets/home-ready.png', 'assets/night.png'];
+const fixed = ['LICENSE', 'README.md', 'CHANGELOG.md', 'ENV_PROMPT.md', 'assets/icon.png', ...screenshots, 'describe.json'];
 const files = [
   ...fixed, 'package.json',
-  'dist/cabin-server.js', 'dist/cabin-state.js', 'dist/cabin-visitors.js',
-  'dist/loopback-url.js', 'dist/world.js',
-  'web/cabin-app.css', 'web/cabin-app.html', 'web/cabin-app.js', 'web/cabin-blocks.js',
-  'web/cabin-blueprints.js', 'web/cabin-choreo.js', 'web/cabin-figure.js', 'web/cabin-life.js',
-  'web/cabin-world.css', 'web/cabin-world.js', 'web/custom-art.js', 'web/panel.css',
-  'web/panel.js', 'web/portal-layout.js', 'web/sound.js', 'web/weather-audio.js',
+  'dist/cabin-chat-peer.js', 'dist/cabin-chat.js', 'dist/cabin-commands.js', 'dist/cabin-council.js',
+  'dist/cabin-desktop.js', 'dist/cabin-fullscreen.js', 'dist/cabin-link.js', 'dist/cabin-server.js',
+  'dist/cabin-state.js', 'dist/cabin-turn.js', 'dist/cabin-visitors.js', 'dist/cabin-window.js',
+  'dist/desktop-pair.js', 'dist/fullscreen-room.js', 'dist/loopback-url.js', 'dist/native-window.js', 'dist/world.js',
+  'web/cabin-action-view.js', 'web/cabin-actions.js', 'web/cabin-app.css', 'web/cabin-app.html', 'web/cabin-app.js',
+  'web/cabin-blocks.js', 'web/cabin-blueprints.js', 'web/cabin-board.js', 'web/cabin-choreo.js', 'web/cabin-clock.js',
+  'web/cabin-company.js', 'web/cabin-council-view.js', 'web/cabin-council.css', 'web/cabin-council.js',
+  'web/cabin-desktop.css', 'web/cabin-desktop.js', 'web/cabin-figure.js', 'web/cabin-homestead-art.js',
+  'web/cabin-homestead-plan.js', 'web/cabin-homestead-view.js', 'web/cabin-homestead.js', 'web/cabin-life.js',
+  'web/cabin-moment-art.js', 'web/cabin-moment-view.js', 'web/cabin-moments.js', 'web/cabin-parlor-art.css',
+  'web/cabin-parlor-art.js', 'web/cabin-parlor-data.js', 'web/cabin-parlor-view.js', 'web/cabin-parlor.css',
+  'web/cabin-parlor.js', 'web/cabin-pocket.js', 'web/cabin-throw.js', 'web/cabin-world.css', 'web/cabin-world.js',
+  'web/custom-art.js', 'web/panel.css', 'web/panel.js', 'web/pine-needle.mp3', 'web/portal-layout.js',
+  'web/sound.js', 'web/weather-audio.js',
 ].sort();
 
 for (const dir of ['.', 'assets', 'dist', 'web']) {
@@ -40,7 +46,11 @@ for (const file of files) {
 
 const pkg = JSON.parse(contents.get('package.json').toString('utf8'));
 assert.equal(pkg.name, name);
-assert.equal(pkg.version, version);
+const { version } = pkg;
+assert.match(version, /^\d+\.\d+\.\d+$/, '需要稳定版版本号');
+assert.equal(contents.get('CHANGELOG.md').toString('utf8').match(/^## (\S+)/m)?.[1], version, '请核对更新记录的首个版本');
+const output = join(root, 'out', version);
+const zipName = `${name}-${version}.zip`;
 assert.equal(pkg.type, 'module');
 assert.equal(pkg.engines?.node, '>=22.18');
 assert.deepEqual(pkg.dependencies, {}, 'dependencies 必须为 {}');
@@ -55,11 +65,20 @@ assert.equal(meta?.kind, 'world');
 assert.equal(meta.api, 6, '需要 Coopanion World API v6');
 assert.equal(meta.worldId, 'nether-cabin');
 assert.equal(meta.icon, 'assets/icon.png');
+assert.deepEqual(meta.screenshots, screenshots);
 assert.equal(meta.webUiClient, 'web/panel.js');
 assert.equal(meta.webUiStyle, 'web/panel.css');
 assert.equal(meta.describe, 'describe.json');
 const describe = JSON.parse(contents.get(meta.describe).toString('utf8'));
-assert.deepEqual(describe, { tools: [], events: [] }, '请核对 describe.json');
+const tools = ['reply', 'status', 'enter', 'play', 'gather', 'craft', 'build', 'pause'];
+assert.deepEqual(describe.tools.map(t => t.name).sort(), tools.map(t => 'nether_cabin_' + t).sort(), '请核对聊天工具');
+const play = describe.tools.find(t => t.name === 'nether_cabin_play');
+assert.deepEqual(play.parameters.properties.game.enum.toSorted(), ['ball', 'four', 'gomoku', 'nap', 'read', 'record', 'tv']);
+assert.deepEqual(describe.events.map(e => e.type), ['nether_cabin.turn']);
+assert.deepEqual(describe.prompts.map(p => [p.key, p.role]), [['worlds.nether-cabin.envPrompt', 'envPrompt']]);
+const normalize = text => text.replaceAll('\r\n', '\n');
+const prompt = normalize(contents.get('ENV_PROMPT.md').toString('utf8'));
+assert.ok(prompt.trim() && normalize(describe.prompts[0].content) === prompt, '环境提示词与 ENV_PROMPT.md 不一致');
 
 const temp = mkdtempSync(join(root, 'pack-check-'));
 try {

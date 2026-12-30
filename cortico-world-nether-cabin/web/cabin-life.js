@@ -125,7 +125,7 @@ export function createCabinLife(ctx) {
     return { avoidCols: partnerCols, ...extra };
   }
 
-  function approachRest(role, block, slot, kind, partnerCols) {
+  function approachRest(role, block, slot, kind, partnerCols, companion) {
     const sleeping = kind === 'co_nap' || kind === 'bed_sleep';
     const col = sleeping ? bedSlotCol(block, slot) : kind === 'bed_guard'
       ? block.col + (block.state.facing === 'right' ? -1 : 2) : block.col;
@@ -139,6 +139,8 @@ export function createCabinLife(ctx) {
       onArrive() {
         if (!pending()) return;
         if (!ctx.field?.()?.blocks.includes(block) || ctx.isDragging?.(role)) return cancel();
+        if (companion && (!ctx.roles().includes(companion) || !isSleeping(companion) ||
+            states.get(companion)?.bedId!==block.id)) return cancel();
         if (sleeping) {
           if (ctx.sleepOnBed?.(role, block, slot) === false) return cancel();
           setPhase(role, 'sleeping', 10000 + rng() * 8000, {lastSleepSparkAt:now()});
@@ -273,7 +275,7 @@ export function createCabinLife(ctx) {
     if (activeRoles.length < 2) return false;
     if (t - s.lastSocialAt < 14000) return false;
     const partner = activeRoles.find(r => r !== role);
-    if (!partner || ctx.isDragging?.(partner)) return false;
+    if (!partner || ctx.isDragging?.(partner) || ctx.isMoving?.(partner) || ctx.held?.(partner)) return false;
     const ps = ensure(partner);
     const rc = roleCell(role);
     const pc = roleCell(partner);
@@ -288,11 +290,12 @@ export function createCabinLife(ctx) {
         if (ctx.canReach?.(role, destCol, bed.row) === false) return false;
         s.lastSocialAt = t;
         ps.lastSocialAt = t;
-        approachRest(role, bed, slot, coNap ? 'co_nap' : 'bed_guard');
+        approachRest(role, bed, slot, coNap ? 'co_nap' : 'bed_guard', undefined, partner);
         return true;
       }
     }
 
+    if (ps.phase !== 'idle') return false;
     // 2. Partner inside a detected house -> follow through the door
     const houses = field.detectHouses();
     const mateHouse = houses.find(h => pc.col > h.left && pc.col < h.right && pc.row >= h.bottom && pc.row <= h.top);
@@ -326,11 +329,13 @@ export function createCabinLife(ctx) {
       s.lastSocialAt = t;
       ps.lastSocialAt = t;
       setPhase(role, 'social', 1500, { lastKind: 'soft_toss' });
+      setPhase(partner, 'social', 1500, { lastKind: 'soft_toss' });
       return true;
     }
 
     // 4. Greet & short chat bubble
     const meetCol = clamp(pc.col + (rc.col <= pc.col ? -1 : 1), 0, field.cols - 1);
+    if (meetCol===pc.col || ctx.canReach?.(role,meetCol,pc.row)===false) return false;
     const ms = Math.abs(rc.col - meetCol) >= 1
       ? (ctx.move?.(role, meetCol, pc.row, {
           onArrive: () => {
@@ -338,7 +343,8 @@ export function createCabinLife(ctx) {
             ctx.turn?.(partner, rc.x);
             ctx.face?.(role, 'happy');
             ctx.face?.(partner, 'happy');
-            ctx.spark?.({ x: (rc.x + pc.x) / 2, y: Math.min(rc.y, pc.y) - 44 }, '♥', '#fda4af', 2);
+            const arrival=roleCell(role);
+            ctx.spark?.({ x: (arrival.x + pc.x) / 2, y: Math.min(arrival.y, pc.y) - field.cellSize }, '♥', '#fda4af', 2);
           },
         }) || 480)
       : 180;
@@ -346,6 +352,7 @@ export function createCabinLife(ctx) {
     s.lastSocialAt = t;
     ps.lastSocialAt = t;
     setPhase(role, 'social', ms + 1800, { lastKind: 'greet' });
+    setPhase(partner, 'social', ms + 1800, { lastKind: 'greet' });
     return true;
   }
 
@@ -522,7 +529,7 @@ export function createCabinLife(ctx) {
 
     for (const role of activeRoles) {
       const s = ensure(role);
-      if (ctx.isDragging?.(role) || ctx.isMoving?.(role)) {
+      if (ctx.held?.(role) || ctx.isDragging?.(role) || ctx.isMoving?.(role)) {
         clearGaze(role, s);
         continue;
       }

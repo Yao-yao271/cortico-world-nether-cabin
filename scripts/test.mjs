@@ -25,6 +25,13 @@ if (mode === '--ui') {
     throw new Error('Set DUO_UI_LIB to the playwright module directory before running --ui.');
   }
   run(['tests/cabin-ui-check.mjs']);
+  run(['tests/desktop-ui-check.mjs']);
+  run(['tests/company-ui-check.mjs']);
+  run(['tests/moments-ui-check.mjs']);
+  run(['tests/actions-ui-check.mjs']);
+  run(['tests/homestead-ui-check.mjs']);
+  run(['tests/council-ui-check.mjs']);
+  run(['tests/parlor-ui-check.mjs']);
 } else if (mode === '--linked') {
   const stageDir = resolveDuoStageDir({ allowSibling: true });
   if (!stageDir) {

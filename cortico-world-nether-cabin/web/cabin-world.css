@@ -909,3 +909,201 @@ body.preview:has(#cabin-world) #dock {
 @media (prefers-reduced-motion: reduce) {
   :is(.cabin-shake,.cabin-tnt-core,.cabin-tnt-ring,.cabin-tnt-label,.cabin-block.slime-squish :is(svg,img),.cabin-block.sand-impact :is(svg,img)) { animation:none !important; }
 }
+
+/* Companion drawer and the night sky behind the window mullions. */
+#cabin-company { width: 342px; left: 14px; right: auto; top: 70px; }
+.cabin-companions { display: flex; gap: 6px; }
+.cabin-companions button { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cabin-company-items {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px; margin: 12px 0; border-block: 1px solid #e1b77841; padding: 12px 0;
+}
+.cabin-company-items button { display: flex; gap: 10px; align-items: center; text-align: left; min-height: 45px; }
+.cabin-company-icon { display: block; width: 29px; height: 29px; }
+.cabin-company-icon :is(img,svg) { object-fit: contain; }
+.cabin-action-tools { display:flex; gap:6px; margin:0 0 9px; }
+.cabin-action-tools button { flex:1; padding:5px 7px; }
+.cabin-action-tools button:first-child { color:#ffdf9e; border-color:#c08a48; background:linear-gradient(#704226,#542d17); }
+#cabin-hotbar [data-action=practice] { display:flex; align-items:center; gap:5px; color:#ffedb8; background:#51304a; border-color:#b485b9; padding:4px 7px; }
+#cabin-hotbar [data-action=practice]:hover { background:#733d62; border-color:#ffe486; }
+.cabin-pick-icon { width:22px; height:23px; transform:rotate(32deg); }
+#cabin-hotbar [data-action=homestead] {
+  display:flex; align-items:center; gap:6px; padding:4px 8px;
+  background:linear-gradient(#456950,#2e4b3e); color:#ffefbe; border-color:#91bc80;
+}
+#cabin-hotbar [data-action=homestead]:is(:hover,.selected) { background:#486449; border-color:#ffdf8b; }
+.cabin-home-icon { width:24px; height:24px; display:block; flex-shrink:0; }
+.cabin-home-board {
+  position:fixed; left:50%; top:68px; transform:translateX(-50%); z-index:42;
+  width:494px; max-width:calc(100vw - 28px); padding:10px 13px 8px; border-radius:12px;
+  background:linear-gradient(120deg,#332419f7,#271b19f7); border:1px solid #d29953;
+  box-shadow:0 6px 15px #13060c45,inset 0 2px #ffdfa521; pointer-events:none;
+}
+.cabin-home-data,.cabin-home-info,.cabin-home-bag,.cabin-stock { display:flex; align-items:center; gap:7px; }
+.cabin-home-info,.cabin-home-info div { min-width:0; }
+.cabin-home-info .cabin-home-icon { width:36px; height:36px; }
+.cabin-home-info strong,.cabin-home-info small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cabin-home-info strong { color:#ffe39e; font-size:14px; }
+.cabin-home-info small { font-weight:400; color:#e0c5a7; font-size:12px; }
+.cabin-home-bag { flex-shrink:0; margin-left:auto; gap:4px; }
+.cabin-stock {
+  padding:4px; border-radius:6px; border:1px solid #9d6a4085; gap:4px; background:#1f1514;
+  font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+.cabin-stock.unmade .cabin-home-icon { filter:grayscale(1); opacity:.38; }
+.cabin-home-track { margin-top:9px; display:flex; gap:5px; font-size:11px; text-align:center; color:#baa390; }
+.cabin-home-track span { flex:1; padding-top:4px; border-top:3px solid #654734; }
+.cabin-home-track .reached { border-color:#89c58e; color:#aae5ab; }
+.cabin-home-track .active { border-color:#ffcd66; color:#ffe1a5; }
+@media (max-width:1210px) { .cabin-home-board { top:114px; } }
+@media (max-width:990px) {
+  #cabin-hotbar button { padding-left:6px; padding-right:6px; }
+  #cabin-hotbar .cabin-home-icon { display:none; }
+  #cabin-hotbar .cabin-slots { overflow-x:auto; scrollbar-width:thin; }
+  #cabin-hotbar .cabin-slots button { flex-shrink:0; }
+}
+@media (max-width:525px) {
+  .cabin-home-data { flex-wrap:wrap; justify-content:center; }
+  .cabin-home-bag { margin:0 auto; }
+}
+@media (max-height:540px) {
+  .cabin-home-board { padding:5px 8px; }
+  .cabin-home-track { margin-top:4px; }
+  .cabin-home-track span { padding-top:1px; }
+}
+@media (max-width:820px) { #cabin-hotbar .cabin-pick-icon { display:none; } }
+.cabin-block.liftable { outline:2px dashed #ffe18b; outline-offset:-2px; filter:brightness(1.25) drop-shadow(0 0 6px #ffcb4b); }
+.cabin-block.lift-source { outline:2px solid #fffcbc; outline-offset:1px; }
+.cabin-block[hidden] { display:none; }
+.cabin-aim { position:absolute; inset:0; pointer-events:none; }
+.cabin-aim-dot,.cabin-aim-dest { position:absolute; transform:translate(-50%,-50%); background:#fff1a7; box-shadow:0 0 6px #ffb731; }
+.cabin-aim-dot { border-radius:50%; }
+.cabin-aim-dest { opacity:.8; outline:2px solid #9fffd6; box-shadow:0 0 8px #71ffd1; }
+.cabin-aim-dest :is(img,svg) { width:100%; height:100%; display:block; }
+.cabin-action-prompt { border-color:#ecc47c; color:#ffe5b6; max-width:90vw; }
+#cabin-company footer button { flex: 1; background: #322337; border-color: #c295ce69; }
+#cabin-company footer button:hover { background: #533755; }
+#cabin-company small { font-weight: 400; margin-top: 12px; line-height: 1.65; }
+.cabin-room-scale { display: flex; align-items: center; gap: 5px; margin-top: 9px; }
+.cabin-room-scale span { font-weight: 500; color: #ecd0aa; margin-right: auto; }
+.cabin-room-scale button { min-width: 19%; padding: 3px 7px; min-height: 29px; }
+.cabin-room-scale button[aria-pressed="true"] { border-color: #ffc071; color: #ffe6ae; background: #73422b; }
+.cabin-moment { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.cabin-moment-prop {
+  position: absolute; translate: -50% -50%; transform-origin: 50% 75%;
+  filter: drop-shadow(0 3px 3px #2711275e);
+}
+.cabin-moment-prop:is([data-prop=star],[data-prop=stars],[data-prop=guard]) {
+  filter: drop-shadow(0 0 10px #ffd185ad) drop-shadow(0 0 20px #ffbd623d);
+}
+.cabin-moment-prop svg, .cabin-stamp svg, .cabin-album-link svg { width: 100%; height: 100%; display: block; }
+.cabin-ui .cabin-album-link {
+  display:flex; width:100%; gap:10px; align-items:center; margin-top:10px; padding:5px 11px;
+  background:linear-gradient(105deg,#362047,#483259 65%,#392944); border-color:#9671b4; color:#fae4ff;
+}
+.cabin-album-link span:first-child { width:33px; height:24px; }
+.cabin-album-link span:last-child { color:#ffde94; margin-left:auto; }
+.cabin-ui .cabin-journey-link { background:linear-gradient(105deg,#284a43,#2d3634);border-color:#709c7e; }
+#cabin-journey { left:14px; right:auto; width:435px; }
+#cabin-journey>small { display:block; margin:8px 0; font-size:12px; font-weight:400; color:#f3d9b3; }
+#cabin-journey .journey-last { color:#b9ddaf; }
+.journey-options { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin:10px 0; }
+.journey-options button { min-width:0; padding:5px 1px; overflow:hidden; }
+.journey-options button[aria-pressed=true] { background:#385848; border-color:#ffda8a; color:#ffdf97; }
+.journey-options small { display:block; margin:3px 0 0; font-weight:400; color:#e5cfb0; }
+.journey-map { display:block; margin:2px auto 6px; width:42px; height:42px; }
+.cabin-ui:has(.cabin-home-board) .cabin-notice { top:165px; }
+@media (max-width:1210px) {
+  .cabin-ui:has(.cabin-home-board) .cabin-notice { top:201px; }
+}
+@media (max-height:610px) {
+  #cabin-journey { width:510px; padding:7px; }
+  #cabin-journey header { margin-bottom:2px; }
+  #cabin-journey header button { min-height:24px; padding:1px 7px; }
+  #cabin-journey>small { margin:3px 0; }
+  #cabin-journey .journey-last { display:none; }
+  .journey-options { margin:4px 0; }
+  .journey-options button { padding:2px 0; }
+  .journey-options .cabin-mini { height:59px; }
+  .journey-options small { margin:0; }
+  .journey-map { display:inline-block; vertical-align:middle; width:25px; height:25px; margin:0 5px 0 0; }
+}
+#cabin-moments { left:14px; right:auto; width:444px; padding:15px; background:linear-gradient(130deg,#392439,#2e201ad9 70%),#271a1e; }
+#cabin-moments header { justify-content:flex-start; margin-bottom:6px; }
+#cabin-moments header button { margin-left:auto; order:1; }
+.cabin-mark-count { color:#ffdb91; font-size:12px; padding:2px 8px; background:#211423; border-radius:9px; }
+.cabin-new-mark { order:-1; width:34px; height:29px; margin-right:4px; }
+.cabin-new-mark svg { display:block; width:100%; height:100%; }
+.cabin-album { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin:13px 0; }
+.cabin-ui .cabin-album button {
+  display:flex; gap:9px; align-items:center; min-width:0; padding:8px 6px;
+  text-align:left; white-space:normal; background:#472f2a; border:1px solid #dca77350;
+}
+.cabin-ui .cabin-album button:disabled { opacity:1; background:#301f21; border-style:dashed; }
+.cabin-ui .cabin-album button:disabled strong { color:#d5bda8; }
+.cabin-ui .cabin-album button:not(:disabled):hover { border-color:#ffd28c; background:#604135; }
+.cabin-album small { margin-top:2px; font-size:11px; font-weight:400; }
+.cabin-album button:not(:disabled) small { color:#ffda8f; }
+.cabin-stamp {
+  position:relative; flex:none; width:50px; height:50px; display:block; padding:5px;
+  border-radius:7px; background:#231728; border:1px solid #af8a6b77; box-shadow:inset 0 0 0 3px #2d1f2d;
+}
+[data-marked=false] .cabin-stamp svg { opacity:.68; filter:saturate(.55); }
+[data-marked=true] .cabin-stamp { border-color:#f0b45b; background:radial-gradient(#986039,#452947); }
+[data-marked=true] .cabin-stamp::after {
+  content:'✓'; position:absolute; right:-4px; bottom:-3px; background:#ffda8b; color:#5d351d;
+  font-size:11px; text-align:center; width:16px; line-height:16px; border-radius:100%;
+}
+@media (max-width:1210px) {
+  #cabin-moments { top:116px; left:8px; max-height:calc(100vh - 186px); }
+}
+@media (max-height:610px) and (min-width:660px) {
+  #cabin-moments { width:628px; padding:9px; }
+  .cabin-album { grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin:7px 0; }
+  .cabin-stamp { width:37px; height:37px; padding:3px; }
+  .cabin-ui .cabin-album button { gap:6px; padding:7px 5px; }
+  #cabin-company .cabin-room-scale { display:inline-flex; width:58%; gap:4px; margin-top:5px; }
+  #cabin-company .cabin-album-link { display:inline-flex; width:40%; margin:5px 0 0 2%; padding:2px 9px; vertical-align:middle; }
+  #cabin-company .cabin-journey-link { width:100%; margin-left:0; }
+  #cabin-company .cabin-journey-link+.cabin-album-link { width:100%; margin-left:0; }
+}
+@media (max-width:420px) {
+  #cabin-moments { padding:9px; }
+  .cabin-stamp { width:32px; height:32px; padding:3px; }
+  .cabin-ui .cabin-album button { gap:6px; }
+}
+.cabin-yarn { position: absolute; width: 32px; height: 32px; left: 0; top: 0; filter: drop-shadow(0 3px 6px #380f25a0); }
+#cabin-world.cabin-dim { background-color: #18152d; }
+#cabin-world.cabin-dim :is(.cabin-backdrop-svg,.cabin-custom-wallpaper) { filter: brightness(.64) saturate(.78); }
+#cabin-world.cabin-dim .cabin-hearth circle { opacity: .15; }
+#cabin-world.cabin-dim::after {
+  content: ""; position: absolute; inset: 0; background: linear-gradient(#29236162, #182d593d 67%, #4d383212);
+}
+#cabin-world[data-sky=clear] .cabin-precipitation { display: none; }
+#cabin-world[data-sky=rain] .cabin-precipitation rect { width: 1px; height: 10px; opacity: .5; }
+@media (prefers-reduced-motion:no-preference) {
+  #cabin-world :is(.cabin-backdrop-svg,.cabin-custom-wallpaper) { transition: filter .55s ease; }
+  #cabin-world[data-sky=snow] .cabin-precipitation rect { animation: cabin-snow 3.2s linear infinite; }
+  #cabin-world[data-sky=rain] .cabin-precipitation rect { animation: cabin-rain .8s linear infinite; }
+  #cabin-world[data-sky] .cabin-precipitation rect:nth-child(2n) { animation-delay: -.7s; }
+  #cabin-world[data-sky] .cabin-precipitation rect:nth-child(3n) { animation-delay: -1.4s; }
+  #cabin-world[data-sky] .cabin-precipitation rect:nth-child(5n) { animation-delay: -2.1s; }
+}
+@keyframes cabin-snow {
+  0% { transform: translate(-2px,-20px); opacity: 0; }
+  25%,75% { opacity: .86; }
+  100% { transform: translate(9px,36px); opacity: 0; }
+}
+@keyframes cabin-rain {
+  0% { transform: translate(9px,-32px) skewX(-9deg); opacity: 0; }
+  20%,70% { opacity: .55; }
+  100% { transform: translate(-5px,56px) skewX(-9deg); opacity: 0; }
+}
+@media (max-width:1150px) {
+  #cabin-company { top: 74px; max-height: calc(100vh - 204px); }
+}
+@media (max-width:890px) {
+  #cabin-hud { left: 8px; right: 8px; justify-content: flex-start; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: thin; }
+  #cabin-hud output { white-space: nowrap; }
+  #cabin-company { left: 8px; top: 68px; }
+}

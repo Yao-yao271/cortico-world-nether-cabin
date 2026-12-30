@@ -7,14 +7,36 @@
   <title>地狱门 · 木头小屋</title>
   <link rel="icon" type="image/png" href="/assets/icon.png">
   <link rel="stylesheet" href="/web/cabin-world.css">
+  <link rel="stylesheet" href="/web/cabin-council.css">
   <link rel="stylesheet" href="/web/cabin-app.css">
+  <link rel="stylesheet" href="/web/cabin-desktop.css">
+  <link rel="stylesheet" href="/web/cabin-parlor.css">
 </head>
 <body>
   <main id="stage-root" aria-label="地狱门 · 木头小屋">
     <div id="cabin-pets" aria-label="木屋小伙伴"></div>
   </main>
 
+  <section id="porch" hidden aria-label="桌面地狱门">
+    <div id="porch-door">
+      <button type="button" id="door-enter" aria-label="穿过地狱门进入木屋" title="点击进屋，拖动可摆放"></button>
+      <button type="button" id="door-stow" hidden>一键收容</button>
+    </div>
+    <button type="button" id="door-recall" hidden>唤回桌宠</button>
+    <div id="porch-message" role="status" hidden></div>
+    <aside id="porch-preview" hidden>
+      <strong>桌面试玩</strong>
+      <span>点一点摸头，拖着小伙伴走，或把它放进门里。</span>
+      <button type="button" id="porch-duo"></button>
+    </aside>
+  </section>
+
   <div id="cabin-standalone-bar" class="cabin-ui cabin-standalone-bar" role="toolbar" aria-label="小屋快捷工具">
+    <button type="button" id="btn-cabin-minimize" hidden title="最小化后继续自主玩耍。用 Alt+Tab 或任务栏切回来">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 2H15V12H1ZM3 4V10H13V4ZM5 13H11V15H5Z"/></svg>
+      <span>切回工作</span> <kbd>Alt+Tab</kbd>
+    </button>
+    <button type="button" id="btn-company" class="primary" title="按 C 点名、搬积木、看手记或调整比例。按 V 练习挥镐和抛接">陪伴 C</button>
     <button type="button" id="btn-toggle-duo" title="切换单宠或双宠陪伴">🐾 双宠</button>
     <button type="button" id="btn-custom-art" title="自定义壁纸、地狱门与 10 种方块贴图">🎨 换贴图</button>
     <button type="button" id="btn-sound" title="开关木屋音效">🔊</button>

@@ -1,7 +1,10 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { BLOCK_TYPE_MAP, blockCells, blockDims, blockState, quotaMap } from '../web/cabin-blocks.js';
+import { BLOCK_TYPE_MAP, ROOM_SCALES, blockCells, blockDims, blockState, quotaMap } from '../web/cabin-blocks.js';
 import { normalizeBlueprint } from '../web/cabin-blueprints.js';
+import { MOMENTS } from '../web/cabin-moments.js';
+import { parlorPrefs } from '../web/cabin-parlor-data.js';
+import { planOf } from '../web/cabin-council.js';
 
 export const CABIN_BYTES = 384 * 1024;
 const object = v => v && typeof v==='object' && !Array.isArray(v);
@@ -16,12 +19,46 @@ function quantities(value) {
     Object.hasOwn(BLOCK_TYPE_MAP,id) && Number.isFinite(n)),'请检查方块种类和配额');
   return quotaMap(value);
 }
-function patchPrefs(old,patch) {
+function patchPrefs(old,patch,loading=false) {
   requireValid(object(patch));
   const next={...old};
-  for (const key of ['safeTnt','autoBuild']) if (Object.hasOwn(patch,key)) {
+  for (const key of ['safeTnt','autoBuild','dim']) if (Object.hasOwn(patch,key)) {
     requireValid(typeof patch[key]==='boolean');
     next[key]=patch[key];
+  }
+  if ('sky' in patch) {
+    requireValid(['clear','rain','snow'].includes(patch.sky), '未知的窗外天气');
+    next.sky=patch.sky;
+  }
+  if ('roomScale' in patch) {
+    if (ROOM_SCALES.includes(patch.roomScale)) next.roomScale=patch.roomScale;
+    else requireValid(loading, '未知的木屋比例');
+  }
+  if ('homestead' in patch) {
+    const s=patch.homestead;
+    const valid=object(s) && integer(s.wood,0,99) && integer(s.stone,0,99) &&
+      ['axe','pick','paused','complete'].every(k=>typeof s[k]==='boolean');
+    if (valid) {
+      const {wood,stone,axe,pick,paused,complete}=s;
+      next.homestead={wood,stone,axe,pick,paused,complete};
+      for (const key of ['plan','lastTrip']) if (key in s) {
+        const plan=planOf(s[key]);
+        if (plan && (key!=='plan' || !complete)) next.homestead[key]=plan;
+        else requireValid(loading,'未知的双宠建家计划');
+      }
+    } else requireValid(loading,'请检查建家材料和工具');
+  }
+  if ('parlor' in patch) {
+    const prefs=parlorPrefs(patch.parlor);
+    if (prefs) next.parlor=prefs;
+    else requireValid(loading,'请检查客厅偏好和对局记录');
+  }
+  if ('momentMarks' in patch) {
+    const ids = Array.isArray(patch.momentMarks) ? patch.momentMarks : [];
+    const known = ids.filter(id => MOMENTS.some(m=>m.id===id));
+    requireValid(loading || (Array.isArray(patch.momentMarks) && ids.length<=MOMENTS.length &&
+      ids.length===known.length), '未知的双宠手记');
+    next.momentMarks=[...new Set(known)];
   }
   if ('maxBlocks' in patch) {
     requireValid(Number.isFinite(patch.maxBlocks),'上限必须为数字');
@@ -130,7 +167,7 @@ export function readCabin(file) {
     requireValid(fs.statSync(file).size<=CABIN_BYTES);
     const saved=JSON.parse(fs.readFileSync(file,'utf8'));
     requireValid(saved.version===1 && Array.isArray(saved.blueprints) && saved.blueprints.length<=8);
-    const prefs=patchPrefs(state.prefs,saved.prefs);
+    const prefs=patchPrefs(state.prefs,saved.prefs,true);
     const blueprints=[];
     for (const entry of saved.blueprints) {
       try {

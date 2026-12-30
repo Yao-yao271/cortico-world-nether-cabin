@@ -36,8 +36,11 @@ test('standalone manifest, defaults, panel and status match the Twilight declara
   const world = fixture(context);
   await Promise.all([world.start(), world.start()]);
   const ui = world.webUi();
-  assert.deepEqual(world.tools(), []);
-  assert.equal(world.envPromptVars(), null);
+  assert.deepEqual(world.tools().map(({name,tags}) => ({name,tags})), definition.describe.tools.map(({name,tags})=>({name,tags})));
+  assert.deepEqual(world.tools().map(t=>t.name),['reply','status','enter','play','gather','craft','build','pause'].map(s=>'nether_cabin_'+s));
+  assert.equal(ui.promptDocs[0].role,'envPrompt');
+  assert.equal(definition.describe.prompts[0].content,fs.readFileSync(ui.promptDocs[0].path,'utf8').replaceAll('\r\n','\n'));
+  assert.match((await world.envPromptVars())['cabin.state'],/尚未进屋/);
   const entry = pkg.cortico.twilightPortal.directEntry;
   assert.equal(ui.panels[0].id, entry.panel);
   const invoke = method => ui.invoke(entry.panel, method, []);

@@ -1,9 +1,11 @@
-# 地狱门 · 木头小屋 0.1.0
+# 地狱门 · 木头小屋 0.2.0
 
-这是木屋独立发布的第一个版本。支持 Coopanion World API v6，要求 Node.js `>=22.18`。扩展零外部运行时依赖，无需单独安装双宠舞台。
+「木屋之夜」支持 Coopanion World API v6，要求 Node.js `>=22.18`。扩展零外部运行时依赖，无需单独安装双宠舞台。
 
 ## 这一版可以玩什么
 
+- 按 **G** 到客厅，邀请伙伴下五子棋、四子棋，换台看像素节目或听唱片。双宠开启自主玩耍与自主相约后，也会自己找空地摆桌。下棋使用本地规则。
+- 日常聊天可以约棋、问战绩、采集、制作工具和建家。可选的双宠建家商量会调用各自的聊天模型，可能计费。口袋手机仅预留接口。
 - 用 21 种方块搭前景和背景墙，切换无限建造或配额模式，在工作台试试 7 种合成。
 - 从「搭房子」选一套内置蓝图，看小伙伴一起施工。内置 4 套，可另存 8 套自己的设计。
 - 从「选演出」点播 8 幕小剧场，也可以把两只小伙伴拖到同一张床上，看看它们合盖一条被子。
@@ -13,14 +15,14 @@
 
 把以下两个文件放在同一目录。GitHub 自动生成的源码包包含开发文件，手动安装请使用这里列出的扩展包。
 
-- `cortico-world-nether-cabin-0.1.0.zip` 内含扩展本体、使用说明和 AGPL-3.0-or-later 许可证。
+- `cortico-world-nether-cabin-0.2.0.zip` 内含扩展本体、使用说明和 AGPL-3.0-or-later 许可证。
 - `SHA256SUMS.txt` 记录同次构建的 ZIP 校验值。
 
 在下载目录打开 PowerShell，运行下面的命令。校验通过后会解压到一个新目录。若目录已存在，先为这次安装另选空目录，保留旧版。
 
 ```powershell
-$zip = 'cortico-world-nether-cabin-0.1.0.zip'
-$dir = '.\cortico-world-nether-cabin-0.1.0'
+$zip = 'cortico-world-nether-cabin-0.2.0.zip'
+$dir = '.\cortico-world-nether-cabin-0.2.0'
 $sha = (Get-FileHash -LiteralPath $zip -Algorithm SHA256 -ErrorAction Stop).Hash
 if ((Get-Content -LiteralPath .\SHA256SUMS.txt -Raw -ErrorAction Stop).Trim() -ne "$sha  $zip") {
     throw '校验失败，请重新下载同一版本的 ZIP 和 SHA256SUMS.txt'
@@ -31,7 +33,7 @@ Expand-Archive -LiteralPath $zip -DestinationPath $dir -ErrorAction Stop
 
 1. 在 Coopanion 打开「World 扩展 → 扩展市场 → 手动安装」，选择解压后直接含 `package.json` 的目录。使用期间保留该目录。
 2. 在主位启用「地狱门 · 木头小屋」，点「打开木头小屋」。默认端口为 `18426`，如已占用，请用面板显示的实际地址。
-3. 按 `B` 放一块木头，按 `Esc` 穿门，看到已保存提示后重新进屋，检查方块仍在。完整操作见[扩展使用说明](cortico-world-nether-cabin/README.md)。
+3. 进屋按 `G` 打开客厅，选一局四子棋。两位伙伴完成对局后按 `Esc` 穿门，看到已保存提示后重新进屋，检查战绩。完整操作见[扩展使用说明](cortico-world-nether-cabin/README.md)。
 
 ## 存档与跨界
 
@@ -39,7 +41,7 @@ Expand-Archive -LiteralPath $zip -DestinationPath $dir -ErrorAction Stop
 
 从双宠舞台穿门时，在主位安装并启用木屋后刷新舞台的扩展列表。来访昵称和外观仅在本次到访期间使用。若原生形象不可用，木屋会用内置形象继续运行。
 
-本版与「猫和肥鱼」0.6.0（`d3eb4ce`）完成了 5 项隔离联调，覆盖穿门、返回、召回和副位离线。舞台的升级说明写的是木屋 `>=0.2.0`。本次验证范围是上述提交的本机接口，原生形象显示和安装流程还需要在测试宿主中验证。
+使用「猫和肥鱼」0.6.0 时，点地狱门送达，再点一次在舞台原窗跟进。一键收容保留在暮色传送门上。两边都要聊天派工时，请在两端启用同版木屋，并按[扩展使用说明](cortico-world-nether-cabin/README.md)配置主位和伙伴。
 
 ## 维护者打包
 
@@ -53,4 +55,6 @@ node scripts/release.mjs
 
 跨界联调需要另行准备舞台，见[联调步骤](README.md#跨界联动测试可选)。打包本身不需要舞台。
 
-脚本先核对版本、Node 要求、World API、入口、描述文件和依赖，再按 26 个文件的白名单生成 ZIP。解压后逐项比对路径与内容，并从解压目录加载入口。只有验证通过才会更新 `out/0.1.0/` 下的 ZIP 和校验清单。发布时将这两份文件配对使用。脚本不上传、不打标签。
+脚本从清单读取版本，与更新记录首项核对。检查 Node 要求、World API、入口和依赖后，还会验证 8 个聊天工具、客厅玩法、建家事件和环境提示词。按 70 个文件的白名单生成 ZIP，解压后逐项比对路径与内容，并从解压目录加载入口。只有验证通过才会更新 `out/0.2.0/` 下的 ZIP 和校验清单。发布时将这两份文件配对使用。脚本不上传、不打标签。
+
+感谢[苏老师（hmywq）](https://github.com/hmywq)在 [PR #1](https://github.com/Yao-yao271/cortico-world-nether-cabin/pull/1) 提供的原始打包校验脚本、中文发布说明和舞台联调修复。本页沿用其安装、校验与回退流程。
