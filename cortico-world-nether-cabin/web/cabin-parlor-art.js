@@ -137,10 +137,48 @@ function chess(kind,board,firstRight) {
 
 const tvs=[sunset,grove,train].map(tv);
 const records=['#ff5961','#61dac2','#bc82ff'].map(record);
+const cart=(edge,art)=>frame(r(6,10,108,79,ink)+r(10,6,100,87,ink)+
+  r(10,10,100,77,edge)+r(14,12,92,4,cream)+r(14,19,92,55,ink)+r(14,77,92,9,ink)+
+  r(19,79,32,3,edge)+r(88,79,5,5,gold)+r(97,79,5,5,'#f86751')+at(17,22,art));
+const lantern=(x,y,col)=>at(x,y,r(-2,-3,4,23,bark)+r(-5,0,10,14,col)+r(-7,3,14,8,col)+r(-2,1,4,12,cream));
+const carts=new Map([
+  ['snowball',cart('#7eaeff',r(0,0,86,49,'#4465b3')+r(0,25,86,24,'#9bdaf7')+
+    p('M0 36H9V31H26V37H62V32H76V29H86V49H0Z','#d9f6ff')+
+    r(10,12,32,3,cream)+r(18,21,29,3,'#94dbff')+
+    p('M45 5H61V10H67V16H71V27H66V33H60V37H44V33H38V27H34V16H39V10H45Z',ink)+
+    r(45,8,15,26,'#b9dfff')+r(37,16,31,11,'#b9dfff')+r(41,12,23,18,'#fff')+r(47,8,12,5,'#fff')+firefly(75,5)+firefly(8,24))],
+  ['fishing',cart('#40c5cb',r(0,0,86,49,'#193f69')+r(0,18,86,31,'#187f99')+r(0,34,86,15,'#1daaaa')+
+    r(57,0,2,24,cream)+r(57,12,2,9,'#eb5656')+r(51,22,8,3,cream)+
+    p('M14 14H19V18H26V22H32V16H37V13H49V16H55V21H60V31H54V36H33V32H26V36H20V40H14Z',ink)+
+    r(17,21,9,12,'#ff8755')+r(24,24,10,5,gold)+r(32,19,22,14,gold)+r(38,16,10,4,gold)+r(37,26,8,5,'#ff8755')+r(47,21,4,5,ink)+firefly(9,6)+firefly(69,28))],
+  ['bakery',cart('#fa9264',r(0,0,86,49,'#ffcb84')+repeat(9,i=>r(i*10,0,6,9,'#f5615d'))+
+    r(0,35,86,14,'#e97963')+r(21,18,44,24,ink)+r(24,21,38,18,'#ffa138')+r(24,29,38,5,'#ed4661')+
+    r(22,20,42,5,cream)+r(27,17,32,5,cream)+r(36,9,14,10,'#e33e51')+r(41,6,6,6,'#459848')+
+    r(17,39,52,4,cream)+firefly(11,25)+firefly(70,17))],
+  ['paint',cart('#b685f0',r(0,0,86,49,'#442569')+r(0,17,86,32,'#724698')+r(0,32,86,17,'#412164')+
+    repeat(10,i=>r(2+i%5*17,25+Math.floor(i/5)*12,14,9,[gold,'#77f5d4','#fe786e'][i%3]))+
+    p('M39 4H47V10H51V14H60V20H55V25H51V33H46V29H40V33H35V25H31V20H26V14H35V10H39Z',cream)+
+    r(36,16,14,10,gold)+r(38,16,3,6,ink)+r(46,16,3,6,ink)+firefly(9,6)+firefly(68,10))],
+  ['shuffle',cart('#ebbe67',r(0,0,86,49,'#472a51')+r(0,29,86,20,'#814175')+r(21,6,44,37,ink)+
+    r(24,9,38,31,'#a65373')+r(28,6,31,37,'#a65373')+
+    p('M35 12H51V15H55V23H51V26H46V30H40V23H45V20H49V17H37V21H31V15H35Z',gold)+r(40,34,6,5,cream)+
+    firefly(9,9)+firefly(69,28)+firefly(12,35)+firefly(71,8))],
+  ['volley',cart('#f98454',r(0,0,86,49,'#b96ca2')+r(0,15,86,34,'#ff9774')+r(0,31,86,18,'#ffc47a')+
+    r(0,41,86,8,'#914865')+r(54,25,5,19,ink)+r(53,24,7,4,cream)+r(54,30,5,5,'#f84441')+
+    at(28,19,p('M-5-14H5V-11H10V-6H14V6H10V11H5V14H-5V11H-10V6H-14V-6H-10V-11H-5Z',ink)+
+      r(-6,-10,12,21,gold)+r(-10,-6,21,13,gold)+p('M-10-4H-3V-9H2V-3H8V4H2V1H-6V3H-10Z','#e35045')+r(-5,-8,4,4,cream)))],
+  ['bridge',cart('#52cabb',r(0,0,86,49,'#242958')+r(0,16,86,33,'#405689')+r(0,31,86,18,'#3a9197')+
+    r(0,26,86,4,bark)+r(0,45,86,4,bark)+lantern(25,8,gold)+lantern(60,27,'#76fadd')+
+    firefly(68,5)+firefly(49,10)+firefly(10,35)+firefly(38,34))],
+  ['berries',cart('#9bc754',r(0,0,86,49,'#75d7ca')+r(0,24,86,25,'#bce16c')+r(0,36,86,13,'#679542')+
+    p('M27 15H59V29H54V35H49V41H37V35H32V29H27Z',ink)+
+    p('M30 17H56V27H51V33H46V38H40V33H35V27H30Z','#f54b54')+r(35,10,17,8,'#27843d')+r(40,5,6,9,'#36713a')+
+    r(35,20,3,4,cream)+r(42,27,3,4,gold)+r(49,22,3,4,cream)+firefly(67,15)+firefly(15,25))],
+]);
 export function parlorArt(kind,board=null,variant=0,firstRight=false) {
   const index=variant===1 || variant===2 ? variant : 0;
   if (kind==='tv') return tvs[index];
   if (kind==='record') return records[index];
   if (kind==='gomoku' || kind==='four') return chess(kind,board,firstRight);
-  return '';
+  return carts.get(kind) || '';
 }

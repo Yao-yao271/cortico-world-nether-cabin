@@ -68,6 +68,25 @@ test('Edge receives one isolated temporary profile and no shell', {skip:!windowP
   assert.notEqual(...profiles);
 });
 
+test('an early Edge app handoff keeps its isolated profile until the identified successor exits', {skip:!windowPlan(local)}, async () => {
+  const starter=child(),successor=child();
+  starter.pid=127;
+  let tracked;
+  const launched=await launchCabinWindow(local,()=>{
+    queueMicrotask(()=>{starter.exitCode=0;starter.emit('exit',0);});
+    return starter;
+  },false,async details=>{tracked=details;return successor;});
+  assert.equal(launched,successor);
+  assert.equal(tracked.pid,127);
+  assert.equal(tracked.url,local);
+  assert.ok(tracked.from<=tracked.to);
+  assert.equal(path.dirname(tracked.profile),path.resolve(os.tmpdir()));
+  assert.ok(fs.existsSync(tracked.profile));
+  successor.kill();
+  for(let i=0;i<40 && fs.existsSync(tracked.profile);i++)await delay(50);
+  assert.ok(!fs.existsSync(tracked.profile));
+});
+
 test('panel launch is single-flight, keeps explicit browser access and ends a crashed visit', async t => {
   const calls = [], app = child();
   const {world, invoke} = await setup(t,{

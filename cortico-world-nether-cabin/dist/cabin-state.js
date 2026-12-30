@@ -1,9 +1,12 @@
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { BLOCK_TYPE_MAP, ROOM_SCALES, blockCells, blockDims, blockState, quotaMap } from '../web/cabin-blocks.js';
+import { basename, dirname, join } from 'node:path';
+import { BLOCK_TYPE_MAP, ROOM_SCALES, CabinBlockField, blockCells, blockDims, blockState, quotaMap } from '../web/cabin-blocks.js';
 import { normalizeBlueprint } from '../web/cabin-blueprints.js';
 import { MOMENTS } from '../web/cabin-moments.js';
 import { parlorPrefs } from '../web/cabin-parlor-data.js';
+import { readTrail } from '../web/cabin-packs.js';
+import { MAX_ROOMS, findResidences, roomKey } from '../web/cabin-residence.js';
 import { planOf } from '../web/cabin-council.js';
 
 export const CABIN_BYTES = 384 * 1024;
@@ -52,6 +55,11 @@ function patchPrefs(old,patch,loading=false) {
     const prefs=parlorPrefs(patch.parlor);
     if (prefs) next.parlor=prefs;
     else requireValid(loading,'请检查客厅偏好和对局记录');
+  }
+  if ('trail' in patch) {
+    const trail=readTrail(patch.trail);
+    if (trail) next.trail=trail;
+    else requireValid(loading,'请检查背包、体力和场景');
   }
   if ('momentMarks' in patch) {
     const ids = Array.isArray(patch.momentMarks) ? patch.momentMarks : [];
@@ -160,28 +168,100 @@ function defaults() {
     quotas:quotaMap(null,12)},layout:null,blueprints:[]};
 }
 
-export function readCabin(file) {
+// readTrail supplies defaults for a complete pre-ridge save. Missing just one
+// part of a newer save must not turn it into an apparent first visit instead.
+function validateLocalTrail(raw,{prefs,plain,rooms}) {
+  const trail=prefs.trail;
+  if (!trail) {
+    requireValid(!plain && !rooms);
+    return false;
+  }
+  const legacy=!Object.hasOwn(raw,'farm');
+  for (const key of ['zone','span','residence','lights','mine']) {
+    requireValid(Object.hasOwn(raw,key)!==legacy);
+  }
+  for (const seat of ['host','guest']) for (const item of ['seed','carrot','copper','crystal']) {
+    requireValid(Object.hasOwn(raw[seat].bag,item)!==legacy);
+  }
+  if (legacy) {
+    requireValid(!rooms && ['plain','cabin'].includes(trail.scene));
+    return true;
+  }
+  const savedRoom=key=>Object.hasOwn(rooms??{},key);
+  requireValid(trail.lights.length===raw.lights.length && trail.lights.every(savedRoom));
+  requireValid(!trail.residence || savedRoom(trail.residence));
+  if (trail.scene==='home') {
+    // A demolished exterior may still own a saved room. Only an occupied
+    // address needs to be enterable right now, or restore would drop us outside.
+    requireValid(plain);
+    const field=new CabinBlockField({width:32*plain.cols+32,portalRightReserve:0,cellSize:32});
+    for (const block of plain.blocks) field.add(block);
+    requireValid(findResidences(field).some(h=>h.key===trail.residence));
+  }
+  return false;
+}
+
+function backupLocalSave(file) {
+  const backup=join(dirname(file),'windbell.before-ridge.json');
+  try { fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL); }
+  catch (error) {
+    if (error.code==='EEXIST' && fs.lstatSync(backup,{throwIfNoEntry:false})?.isFile()) return;
+    throw Object.assign(Error('旧存档备份失败，已保留原文件。'),{code:'BACKUP_FAILED'});
+  }
+}
+
+export function readCabin(file,{strict=false}={}) {
   const state=defaults();
-  if (!file || !fs.existsSync(file)) return state;
+  if (!file) return state;
+  let result,beforeRidge;
   try {
-    requireValid(fs.statSync(file).size<=CABIN_BYTES);
+    const stat=fs.statSync(file,{throwIfNoEntry:false});
+    if (!stat) return state;
+    requireValid(stat.isFile() && stat.size<=CABIN_BYTES);
     const saved=JSON.parse(fs.readFileSync(file,'utf8'));
     requireValid(saved.version===1 && Array.isArray(saved.blueprints) && saved.blueprints.length<=8);
-    const prefs=patchPrefs(state.prefs,saved.prefs,true);
+    const prefs=patchPrefs(state.prefs,saved.prefs,!strict);
+    const options={migrate:!strict};
     const blueprints=[];
     for (const entry of saved.blueprints) {
       try {
-        const plan=cleanBlueprint(entry,{migrate:true});
+        const plan=cleanBlueprint(entry,options);
         if (!blueprints.some(existing=>existing.id===plan.id)) blueprints.push(plan);
-      } catch {
+        else requireValid(!strict);
+      } catch (error) {
+        if (strict) throw error;
         console.warn('[cabin-state] Skipped an unreadable blueprint while loading the room.');
       }
     }
-    return {version:1,prefs,layout:saved.layout===null?null:cleanLayout(saved.layout,prefs,{migrate:true}),blueprints};
+    result={version:1,prefs,layout:saved.layout===null?null:cleanLayout(saved.layout,prefs,options),blueprints};
+    // A corrupt outdoor plot must never make a valid old cabin disappear.
+    if (saved.plain || strict && 'plain' in saved) {
+      try { result.plain=cleanLayout(saved.plain,prefs,options); }
+      catch (error) {
+        if (strict) throw error;
+        console.warn('[cabin-state] Skipped unreadable outdoor plot.');
+      }
+    }
+    if (strict && 'rooms' in saved) requireValid(object(saved.rooms) && Object.keys(saved.rooms).length<=MAX_ROOMS);
+    if (object(saved.rooms)) {
+      result.rooms={};
+      for (const [key,layout] of Object.entries(saved.rooms)) {
+        if (!roomKey(key) || Object.keys(result.rooms).length>=MAX_ROOMS) {
+          requireValid(!strict);
+          continue;
+        }
+        try { result.rooms[key]=cleanLayout(layout,prefs,options); }
+        catch { if(strict)throw Error('invalid room');console.warn('[cabin-state] Skipped unreadable residence.'); }
+      }
+    }
+    beforeRidge=strict && validateLocalTrail(saved.prefs.trail,result);
   } catch {
+    if (strict) throw Object.assign(Error('本地存档无法读取，已保留原文件。'),{code:'INVALID_SAVE'});
     state.layout=cleanLayout({blocks:[]},state.prefs);
     return state;
   }
+  if (beforeRidge && basename(file)==='windbell.json') backupLocalSave(file);
+  return result;
 }
 
 export function editCabin(state,patch) {
@@ -195,6 +275,16 @@ export function editCabin(state,patch) {
       next.prefs=prefs;
       if (patch.op==='saveLayout') {
         next.layout=cleanLayout(patch.layout ?? patch,prefs);
+        if ('plain' in patch) next.plain=cleanLayout(patch.plain,prefs);
+        if ('rooms' in patch) {
+          requireValid(object(patch.rooms),'房间列表无效');
+          next.rooms={...state.rooms};
+          for (const [key,layout] of Object.entries(patch.rooms)) {
+            requireValid(roomKey(key),'房间位置无效');
+            next.rooms[key]=cleanLayout(layout,prefs);
+          }
+          requireValid(Object.keys(next.rooms).length<=MAX_ROOMS,'独立房间数量超限');
+        }
       } else if (state.layout) {
         requireValid(state.layout.blocks.length<=prefs.maxBlocks,'现有方块超过新上限');
         const inventory={...state.layout.inventory};
@@ -203,6 +293,8 @@ export function editCabin(state,patch) {
         }
         next.layout={...state.layout,inventory};
       }
+      requireValid(!next.plain || next.plain.blocks.length<=prefs.maxBlocks,'平原方块超过新上限');
+      requireValid(Object.values(next.rooms || {}).every(room=>room.blocks.length<=prefs.maxBlocks),'新家方块超过上限');
       break;
     }
     case 'resetLayout':

@@ -1,3 +1,4 @@
+import {enterRoom,changeParty} from './enter-room.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -38,6 +39,7 @@ async function checkSharedBed() {
 try {
   await world.start();
   await page.goto(world.status().openUrl);
+  await enterRoom(page);
   await bed.waitFor();
   await action('autoplay').click();
   await open();
@@ -115,7 +117,7 @@ try {
   await action('company-story').click();
   await page.getByText('窗外有颗星星掉进了雪里。').waitFor();
   await host.click();
-  await page.locator('#btn-toggle-duo').click();
+  await changeParty(page,false);
   await open();
   assert.equal(await action('company-meet').count(),0);
   await action('company-ball').click();

@@ -64,6 +64,7 @@ export function createCompany(ctx) {
   let scene, destination, storyIndex = 0;
   function clear() {
     const old = scene;
+    if (destination) ctx.aiming?.(false);
     scene = destination = null;
     if (!old) return;
     old.ball?.remove();
@@ -88,6 +89,7 @@ export function createCompany(ctx) {
     };
     if (action === 'call' && !at) {
       destination = actors;
+      ctx.aiming?.(true);
       notice(actors.length === 2 ? '点一处能站下两只的地面或平台，按 Esc 取消' : '点一下要去的地面或平台，按 Esc 取消');
       return;
     }

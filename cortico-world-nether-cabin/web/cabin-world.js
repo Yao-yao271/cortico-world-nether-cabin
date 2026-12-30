@@ -4,6 +4,8 @@ import { BLUEPRINTS, getBlueprint, serializeBlueprint } from './cabin-blueprints
 import { SKIT_CATALOG, createCabinChoreo, listAvailableSkits } from './cabin-choreo.js';
 import { createCabinLife } from './cabin-life.js';
 import { cabinClock } from './cabin-clock.js';
+import { createTrail, roomDoorCells } from './cabin-trail.js';
+import { findResidences, furnishResidence, MAX_ROOMS } from './cabin-residence.js';
 import { createCompany, furnishRoom } from './cabin-company.js';
 import { canLift, createBlockActions, deliveryPlan } from './cabin-actions.js';
 import { createActionView, pickaxeArt } from './cabin-action-view.js';
@@ -16,9 +18,10 @@ import { HOUSE_STYLES, houseSteps } from './cabin-homestead-plan.js';
 import { MOMENTS, createCabinMoments } from './cabin-moments.js';
 import { createMomentView } from './cabin-moment-view.js';
 import { momentArt } from './cabin-moment-art.js';
-import { createParlor } from './cabin-parlor.js';
+import { createParlor, parlorLanding } from './cabin-parlor.js';
 import { createParlorView, parlorMenu } from './cabin-parlor-view.js';
-import { isParlor } from './cabin-parlor-data.js';
+import { createHallView } from './cabin-hall.js';
+import { isParlor, isArcade } from './cabin-parlor-data.js';
 import { parlorArt } from './cabin-parlor-art.js';
 import { customArtUrl } from './custom-art.js';
 import { createPortalSvgMarkup } from './portal-layout.js';
@@ -243,7 +246,15 @@ export function createCabinWorld(deps) {
   const { stageRoot, floorOffset, getMotionMode, getBodies, getRoles, placeRole, setFace, playSound, onExitRequest } = deps;
   const roles = () => (getRoles?.() ?? ['host']).filter(Boolean);
   const reduced = () => getMotionMode?.() === 'low' || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const floorVal = () => Math.max(64, floorOffset?.() || 0);
+  let trail, indoor, outdoor, cavern, arrivalX;
+  const rooms=new Map();
+  const plain = () => !!outdoor && field===outdoor;
+  const exploring = () => plain() || !!cavern && field===cavern;
+  const pan = () => plain() ? trail?.offset || 0 : 0;
+  // An unfocused application may report a 0x0 viewport even between two
+  // map transitions. Keep using the same grid until the next real resize.
+  const viewport = () => deps.viewport?.() ?? {width:innerWidth,height:innerHeight};
+  const floorVal = () => exploring() ? clamp(Math.round(viewport().height*.165),76,178) : Math.max(64, floorOffset?.() || 0);
   const now = () => performance.now();
   const timers = new Set(), tiles = new Map(), drops = new Map(), fuses = new Map(), moves = new Map();
   const mining = new Set(), played = new Set(), petMining = new Map(), moveTokens = new Map(), autoCloseDoors = new Map();
@@ -256,7 +267,7 @@ export function createCabinWorld(deps) {
   let actions, actionView, actionCtx, selection, nextPractice, stumbleTimer;
   let home, homeLabel, homeBoard, nextHome;
   let roomScale = 75;
-  const petScale = () => field.cellSize / 48;
+  const petScale = () => plain() ? clamp(field.cellSize/48,.43,1.24) : field.cellSize / 48;
   let field, world, blocks, portalEl, ui, hud, bar, panel, toast, ghost, effects, art, controller, dropGuide, ambiance;
   let drag, pointer, pointerAt, bench, material, grid, mode, layer, slots, slot, dir, bedFacing, safe, exit, noticeTimer;
   let lastEdit, wasHouse, frame, blast, skitTimer, lifeTimer, life, lastRoutine, director, controls, guides, petBench, ambianceSig;
@@ -562,7 +573,7 @@ export function createCabinWorld(deps) {
           }
           if (deps.walkRole && distX > 6) {
             const outcome = await deps.walkRole(role, destX, {
-              run, yPx: destY, timeoutMs: Math.ceil(2000 + distX * 1000 / (run ? 90 : 45)),
+              run, yPx: destY, timeoutMs: options.limit ?? Math.ceil(2000 + distX * 1000 / (run ? 90 : 45)),
             });
             if (!current() || outcome !== 'arrived') return false;
             curX = bodyPoint(role).x;
@@ -611,7 +622,9 @@ export function createCabinWorld(deps) {
     const residents = roles().filter(r=>!targets.includes(r));
     const occupied = residents.map(r=>field.xToCol(bodyPoint(r).x));
     return targets.map(role => {
-      const target = field.width*(role==='guest' ? .49 : .36);
+      const target = Number.isFinite(arrivalX) ? arrivalX+(role==='guest'?1.35:-1.35)*field.cellSize :
+        plain() ? field.viewWidth*((trail?.state.zone || 0)+(role==='guest' ? .49 : .36)) :
+        field.width*(role==='guest' ? .49 : .36);
       const distance = c => Math.abs(field.colToX(c)-target);
       candidates.sort((a,b)=>distance(a)-distance(b));
       const clear = candidates.filter(c => occupied.every(col=>Math.abs(col-c)>=2) &&
@@ -634,8 +647,30 @@ export function createCabinWorld(deps) {
       place(r, field.colToX(col), field.tierTopY(-1), face);
     });
   }
+  // Only called while mounting an interior, before the room becomes visible.
+  // A door lintel beside a chest can divide two otherwise valid spawn tiles.
+  function seatArrivalsTogether() {
+    if(!trail || exploring() || roles().length!==2)return;
+    const exits=roomDoorCells(field);
+    const canReturn=from=>{
+      let found=0;
+      for(const col of exits){
+        const end=walkingPath(field,from,{col,row:0}).at(-1) ?? from;
+        if(end.col!==col || end.row!==0)continue;
+        if(++found===2)return true;
+      }
+      return false;
+    };
+    const seats=parlorLanding({roles,field:()=>field,point:bodyPoint,canReach},canReturn);
+    if(!seats)return;
+    for(const [i,{role,col}] of seats.entries()){
+      stopRoleMotion(role);
+      place(role,field.colToX(col),field.tierTopY(-1),i ? -1:1);
+    }
+  }
   function onPetDragMove(role, x, y) {
     if (!field || exit || !effects) return;
+    trail?.hoverDoor(mode==='use' && trail.atDoor(x,y));
     if (!dropGuide) dropGuide = el(effects, 'div', 'cabin-drop-guide');
     const col = field.xToCol(x);
     const row = clamp(Math.floor((field.height - field.floor - y) / field.cellSize), 0, field.maxRows - 1);
@@ -655,6 +690,7 @@ export function createCabinWorld(deps) {
   }
   function onPetDragEnd() {
     if (dropGuide) dropGuide.hidden = true;
+    trail?.hoverDoor(false);
   }
   function emitCabinBubble(role, text, ms = 2500, { skit = false, lift = 0 } = {}) {
     if (!text || exit || !roles().includes(role) || !deps.showBubble || company?.busy) return false;
@@ -793,7 +829,7 @@ export function createCabinWorld(deps) {
     }
   }
   const canPlay = () => autoBuild && mode==='use';
-  const playBlocked = () => exit || loading || cabinClock.paused || company?.busy || !!drag || !!selection || actions?.busy || home?.busy || parlor?.busy ||
+  const playBlocked = () => exit || loading || cabinClock.paused || trail?.busy() || company?.busy || !!drag || !!selection || actions?.busy || home?.busy || parlor?.busy ||
     !panel?.hidden || !!bench || !!fuses.size || !!mining.size || !!deps.isBusy?.() || !!director?.active();
   function turnTo(r, x) {
     const p = bodyPoint(r);
@@ -856,6 +892,8 @@ export function createCabinWorld(deps) {
   }
   function homeStatus(info) {
     syncHomeButton();
+    trail?.refresh();
+    if (trail) stageRoot.classList.toggle('trip-working',!!info);
     if (!info) {
       homeBoard?.remove();
       homeBoard=null;
@@ -900,9 +938,11 @@ export function createCabinWorld(deps) {
     }
   }
   function buildHomestead(saved) {
-    nextHome=now()+11200;
+    nextHome=now()+(plain()?33500:11200);
     return createHomestead({
       ...actionCtx, later,cancel,project,save,
+      worked:(role,effort)=>trail?.work(role,effort),
+      equip:(role,item)=>trail?.equip(role,item),
       consult:deps.consult,councilMode:deps.councilMode,
       say(role,line) {
         for (const r of roles()) deps.clearBubble?.(r);
@@ -912,10 +952,11 @@ export function createCabinWorld(deps) {
       release:releaseActor,dragging:r=>!!deps.isDragging?.(r),
       nod:r=>{ if (!reduced()) deps.nod?.(r); },
       status:homeStatus,
-      view:config=>createHomesteadView({...config,world,effects,field,point:bodyPoint,hand,skin,reduced,
+      view:config=>createHomesteadView({...config,world:trail?null:world,effects,field,point:bodyPoint,hand,skin,reduced,
         pet:r=>stageRoot.querySelector('.cabin-pet[data-role="'+r+'"]')}),
       end() {
         actionCtx.end();
+        trail?.cancel();
         nextHome=now()+4500;
         if (!home.complete) save(true);
       },
@@ -929,6 +970,8 @@ export function createCabinWorld(deps) {
   }
   function toggleHome(preferred) {
     if (!home || exit || loading || drag || deps.isBusy?.() || roles().some(r=>deps.isDragging?.(r))) return;
+    if (trail && !plain()) return void trail.visit('plain',()=>toggleHome(preferred));
+    trail?.cancel(true);
     if (home.busy) return home.stop(true,'收好工具和已送达的材料了。按 H 继续。');
     if (director.building() || fuses.size || mining.size) return notice('等手上的工作完成再出发吧。');
     stopActions();
@@ -947,6 +990,7 @@ export function createCabinWorld(deps) {
     if (reason) notice(reason);
   }
   function autoHome() {
+    if (trail) return;
     if (!home || home.complete || home.paused || now()<nextHome || roles().length!==2 ||
         !canPlay() || playBlocked() || moments.busy || life.isAnySleeping() || now()-lastEdit<4500 ||
         roles().some(r=>deps.isDragging?.(r) || isMoving(r))) return;
@@ -958,8 +1002,10 @@ export function createCabinWorld(deps) {
   function chatStatus() {
     if (!field || !home || exit || loading) return null;
     const progress=home.progress();
-    if (!home.busy && (company.busy || moments.busy || actions.busy || director.active() || parlor.busy)) progress.phase='play';
-    return {...progress,duo:roles().length===2,stock:home.snapshot(),parlor:parlor.snapshot(),activity:parlor.status()};
+    if (!home.busy && (company.busy || moments.busy || actions.busy || director.active() || parlor.busy ||
+        trail?.cooperation || trail?.choosing || trail?.intention)) progress.phase='play';
+    return {...progress,duo:roles().length===2,stock:home.snapshot(),parlor:parlor.snapshot(),activity:parlor.status(),
+      ...(trail && {trail:{...trail.state,cooperation:trail.cooperation,choosing:trail.choosing,intention:trail.intention}})};
   }
   function chatAction(cmd) {
     if (!field || !home || exit || loading) return {ok:false,code:'unavailable'};
@@ -969,12 +1015,17 @@ export function createCabinWorld(deps) {
       else if (company.busy) company.clear();
       else if (moments.busy) moments.interrupt();
       else if (actions.busy) actions.stop();
+      else if ((trail?.busy() || trail?.intention) && !trail.crossing && !trail.drawer) trail.cancel(true);
       else return {ok:false,code:'idle'};
       return {ok:true,code:'paused'};
     }
     if (!['gather','craft','build','play'].includes(cmd?.action)) return {ok:false,code:'invalid'};
+    if (trail && !trail.crossing && !trail.drawer) trail.cancel(true);
     if (playBlocked() || moments.busy || mode!=='use' || roles().some(r=>deps.isDragging?.(r))) {
       return {ok:false,code:'busy'};
+    }
+    if (trail && (cmd.action==='play' ? exploring() : !plain())) {
+      return trail.visit(cmd.action==='play'?'cabin':'plain',()=>chatAction(cmd));
     }
     if (cmd.action==='play') {
       if (isParlor(cmd.game)) {
@@ -1006,6 +1057,7 @@ export function createCabinWorld(deps) {
     }
   }
   function hardLanding(role,dropPx) {
+    if (dropPx>0) trail?.hit(role,dropPx/field.cellSize);
     if (dropPx<field.cellSize*2.5 || actions?.busy || !actionView || director?.active() || company?.busy || moments?.busy) return;
     cancel(stumbleTimer);
     actionView.clear();
@@ -1103,10 +1155,15 @@ export function createCabinWorld(deps) {
     return createParlor({
       roles,now,field:()=>field,point:bodyPoint,move:moveRoleToCell,canReach,
       later,cancel,notice,save,enabled:canPlay,pocketAdapter:deps.pocketAdapter,
-      free:releaseActor,blocked:actionCtx.blocked,end:actionCtx.end,
+      free:releaseActor,blocked:actionCtx.blocked,
+      end(kind){
+        actionCtx.end();
+        if (isArcade(kind) && (field.width!==viewport().width || field.height!==viewport().height)) onResize();
+      },
       idle:()=>!playBlocked() && !moments.busy && !life.isAnySleeping() && !stumbleTimer &&
         now()-lastEdit>=5500 && !roles().some(isMoving),
-      view:s=>createParlorView(s,{
+      view:(s,control)=>(s.arcade || s.browse?createHallView:createParlorView)(s,{
+        stageRoot,control,setGait:deps.setGait,
         ui,effects,el,button,point:bodyPoint,hand,name:roomName,face:setPose,turn:turnTo,
         gaze:actionCtx.gaze,nod:r=>{ if (!reduced()) deps.nod?.(r); },
         playRecord:deps.playRecord,clearBubble:r=>deps.clearBubble?.(r),sound,spark,reduced,
@@ -1117,15 +1174,27 @@ export function createCabinWorld(deps) {
       }),
     },saved);
   }
-  function lounge() {
+  function lounge(hall=false) {
     if (!parlor || exit || drag || deps.isBusy?.() || roles().some(r=>deps.isDragging?.(r))) return;
+    if (exploring()) return void trail.visit('cabin',()=>lounge(hall));
     if (parlor.busy) return parlor.control('zoom');
-    if (panel.dataset.view==='parlor') return closePanel();
+    if (hall!==true && panel.dataset.view==='parlor') return closePanel();
     if (director.building() || fuses.size || mining.size) return notice('等手上的工作结束再来客厅吧。');
     if (director.active()) director.stop();
     company.clear();
+    if (hall===true) return chooseParlor('hall');
     drawer('parlor','木屋之夜 · 客厅');
     parlorMenu({panel,el,button,name:roomName,duo:roles().length===2,prefs:parlor.snapshot()});
+  }
+  function chooseParlor(kind) {
+    closePanel();
+    if (playBlocked() || moments.busy) return notice('稍等一下，忙完就来。');
+    mode='use';
+    ghost.hidden=true;
+    renderBar();
+    const code=parlor.start(kind);
+    if (code==='no_table') notice('需要至少四格宽、三格高的平地，两边都得能走到哦。');
+    else if (code!=='started') notice('等伙伴准备好再来吧。');
   }
   function buildMoments() {
     return createCabinMoments({
@@ -1195,16 +1264,23 @@ export function createCabinWorld(deps) {
           landingPending = false;
           recheckFeet();
         }
+        trail?.step();
         autoHome();
-        parlor?.step();
-        autoPractice();
-        moments?.step();
-        life?.step();
+        if (!exploring() && !trail?.crossing && (!trail?.reserved || parlor?.busy || moments?.busy || life?.isAnySleeping())) {
+          // Adventure has one activity scheduler. The parlor still owns
+          // active games and its independent timer in non-adventure rooms.
+          if(!trail || parlor?.busy)parlor?.step();
+          autoPractice();
+          moments?.step();
+          life?.step();
+        }
         scheduleLife();
       }
     }, 550);
   }
   function onPetPressed(role) {
+    trail?.cancel();
+    trail?.choose(role);
     stopActions();
     moments?.interrupt();
     company?.clear();
@@ -1229,6 +1305,12 @@ export function createCabinWorld(deps) {
     const px = pillow?.type === 'bed' ? field.colToX(bedSlotCol(pillow, slotIndex)) : (support || rest) ? field.colToX(col) : x;
     const py = field.tierTopY((rest ? pillow.row : level)-1);
     stopRoleMotion(role);
+    const doorway=mode==='use' && trail?.atDoor(x,y);
+    if (doorway && (!support || support.type==='door') && !rest) {
+      place(role,px,py);
+      void trail.cross(doorway);
+      return;
+    }
     if (!deps.getPetGroundY || reduced() || Math.hypot(px-x,py-y) <= 6) {
       return finishDrop(role, px, py, level, pillow, slotIndex, support,py-y);
     }
@@ -1265,6 +1347,7 @@ export function createCabinWorld(deps) {
     }
   }
   function recheckFeet() {
+    if (trail?.cooperation==='rescue' || trail?.cooperation==='water') return;
     for (const [bedId, node] of [...bedBlankets.entries()]) {
       const bed = field.blocks.find(b => b.id === bedId && b.type === 'bed');
       for (const [role, occupant] of [...bedOccupants]) {
@@ -1421,7 +1504,7 @@ export function createCabinWorld(deps) {
       for (const color of ['#fc7b82','#89f8c7','#fff396','#b997ff']) spark(b,'✦',color,8);
       for (const role of roles()) {
         const p = bodyPoint(role);
-        jump(role,clamp(p.x+(p.x<b.x ? -64:64),44,innerWidth-44),p.y,96,520);
+        jump(role,clamp(p.x+(p.x<b.x ? -64:64),44,field.width-44),p.y,96,520);
         setFace?.(role,'surprised');
       }
       update(result);
@@ -1488,7 +1571,7 @@ export function createCabinWorld(deps) {
     bench = b;
     grid = el(ui,'div','cabin-craft');
     grid.title = '拖入两份材料合成，或点击快捷栏投料';
-    mark(grid,clamp(b.x,51,innerWidth-51),Math.max(112,b.y-82),90);
+    mark(grid,clamp(b.x-pan(),51,innerWidth-51),Math.max(112,b.y-82),90);
     for (let i=0;i<9;i++) el(grid,'span');
     if (!automatic) notice('拖入两份原料，或点击快捷栏投料');
   }
@@ -1539,7 +1622,12 @@ export function createCabinWorld(deps) {
       return;
     }
     const scope=controller;
-    const data=field.exportState();
+    const data=(indoor || field).exportState();
+    if (trail) {
+      data.prefs.trail=trail.state;
+      data.plain=outdoor.exportState().layout;
+      if (rooms.size) data.rooms=Object.fromEntries([...rooms].map(([key,v])=>[key,v.field?.exportState().layout ?? v.layout]));
+    }
     Object.assign(data.prefs,{safeTnt:safe,autoBuild,dim,sky,roomScale,momentMarks:[...momentMarks]});
     if (home) data.prefs.homestead=home.snapshot();
     if (parlor) data.prefs.parlor=parlor.snapshot();
@@ -1577,6 +1665,7 @@ export function createCabinWorld(deps) {
       }
     }
     const housed = field.detectHouses().length>0;
+    if (plain()) trail?.scan();
     if (housed && !wasHouse && !director?.building()) celebrate('新家落成！');
     if (userCell) {
       director?.edit(userCell);
@@ -1657,6 +1746,7 @@ export function createCabinWorld(deps) {
     }
   }
   function renderBar() {
+    if (deps.adventure) stageRoot.classList.toggle('trip-editing',mode!=='use');
     syncAutoplayButton();
     bar.replaceChildren();
     for (const [id,text] of [['use','互动 Q'],['build','放置 B'],['mine','挖掘 X']]) {
@@ -1678,7 +1768,7 @@ export function createCabinWorld(deps) {
     const homestead=button(bar,'','homestead','自主探路、采集、做工具和建家，按 H 开始或暂停');
     el(homestead,'span','cabin-home-icon').innerHTML=homesteadArt('house');
     homeLabel=el(homestead,'span','');
-    const loungeButton=button(bar,'','parlor','客厅 G · 下棋、看电视、听唱片');
+    const loungeButton=button(bar,'','parlor','客厅 G · 星灯游戏厅 J、下棋、看电视、听唱片');
     el(loungeButton,'span','parlor-icon is-still').innerHTML=parlorArt('tv');
     el(loungeButton,'span','','客厅 G');
     syncHomeButton();
@@ -1706,9 +1796,15 @@ export function createCabinWorld(deps) {
   function applyAtmosphere() {
     world.dataset.sky = sky;
     world.classList.toggle('cabin-dim', dim);
+    if (deps.adventure) {
+      stageRoot.dataset.weather=sky;
+      stageRoot.dataset.light=dim?'night':'day';
+      trail?.resize();
+    }
   }
   function buildCompany() {
     return createCompany({
+      aiming:on=>{ if(deps.adventure)stageRoot.classList.toggle('trip-calling',on); },
       field: () => field, roles, point: bodyPoint, hand, move: moveRoleToCell, canReach,
       face: setPose, spark, sound, fly, later, notice, jump, reduced, stop: stopRoleMotion,
       say(role, text, ms = 2400) {
@@ -1774,7 +1870,7 @@ export function createCabinWorld(deps) {
     button(tools,'抛积木','blocks-throw','先点一块积木，再瞄准地面或黏液块');
     const setting=el(panel,'footer');
     button(setting,dim?'点亮壁灯':'调暗壁灯','light');
-    const weather=button(setting,'窗外 · '+({clear:'晴夜',snow:'飘雪',rain:'细雨'})[sky],'sky','切换窗外天气');
+    const weather=button(setting,'窗外 · '+({clear:dim||!deps.adventure?'晴夜':'晴天',snow:'飘雪',rain:'细雨'})[sky],'sky','切换窗外天气');
     weather.disabled=world.classList.contains('has-custom-art');
     const sizes = el(panel, 'div', 'cabin-room-scale');
     const adapted = field.cellSize < Math.round(baseCellSize(field.width,field.portalRightReserve) * roomScale / 100);
@@ -2081,6 +2177,7 @@ export function createCabinWorld(deps) {
     const input = name => panel.querySelector(`input[name="${name}"]`);
     if (id === 'exit') return onExitRequest?.();
     if (loading) return;
+    if (id==='use' && plain() && trail.editor && panel.hidden && !bench) trail.edit(false);
     if (id.startsWith('watch-')) return parlor.control(id.slice(6));
     if (id==='parlor') return lounge();
     if (id==='lounge-auto') {
@@ -2090,17 +2187,7 @@ export function createCabinWorld(deps) {
       n.textContent=on?'自主相约 · 开':'自主相约 · 关';
       return;
     }
-    if (id.startsWith('lounge-')) {
-      closePanel();
-      if (playBlocked() || moments.busy) return notice('稍等一下，忙完就来。');
-      mode='use';
-      ghost.hidden=true;
-      renderBar();
-      const code=parlor.start(id.slice(7));
-      if (code==='no_table') notice('需要至少四格宽、三格高的平地，两边都得能走到哦。');
-      else if (code!=='started') notice('等伙伴准备好再来吧。');
-      return;
-    }
+    if (id.startsWith('lounge-')) return chooseParlor(id.slice(7));
     if (id==='homestead') return toggleHome();
     if (id==='journey') return journey();
     if (id==='trip-choice') {
@@ -2207,9 +2294,12 @@ export function createCabinWorld(deps) {
     }
     if (id === 'apply' || id === 'refill') {
       const quotas = Object.fromEntries(BLOCK_TYPES.map(({id}) => [id,input(id).valueAsNumber]));
+      const other=field===indoor ? outdoor : indoor;
+      if (other && other.blocks.length>Math.max(60,input('limit').valueAsNumber || 0)) return notice('另一张地图上的积木超过了新上限。');
       const result = field.configure({maxBlocks:input('limit').valueAsNumber, quotas,
         supplyMode:panel.querySelector(':checked').value, refill:id==='refill'});
       if (result.error) return notice('请先减少场上的方块');
+      other?.configure({maxBlocks:field.maxBlocks,quotas,supplyMode:field.supplyMode,refill:id==='refill'});
       update(result);
       closePanel();
       return;
@@ -2226,13 +2316,17 @@ export function createCabinWorld(deps) {
     if (id === 'autoplay') {
       autoBuild = !autoBuild;
       syncAutoplayButton();
+      trail?.refresh();
       if (!autoBuild) {
         if (director?.active() && !director.building()) director.stop();
         notice('专心搭建时，桌宠会安静在旁围观');
       } else {
         if (mode!=='use') { mode='use'; renderBar(); }
-        if (roles().length===2) moments.soon();
-        else if (!life?.isAnySleeping()) life?.triggerNow();
+        trail?.resumeOpening();
+        if (!exploring()) {
+          if (roles().length===2) moments.soon();
+          else if (!life?.isAnySleeping()) life?.triggerNow();
+        }
         notice('已开启自主玩耍，桌宠可以自由探索啦');
       }
       save();
@@ -2273,6 +2367,8 @@ export function createCabinWorld(deps) {
     const k = e.key.toLowerCase();
     if (loading && k!=='escape') return;
     if (e.altKey) return;
+    if (parlor?.key(e) || (k==='escape' && e.repeat)) return;
+    if (!e.ctrlKey && !e.metaKey && trail?.key(k,e.repeat)) { e.preventDefault();return; }
     if (e.ctrlKey || e.metaKey) {
       if (!['z','y'].includes(k)) return;
       history(k==='y' || e.shiftKey ? 'redo':'undo');
@@ -2282,8 +2378,8 @@ export function createCabinWorld(deps) {
       else if (company?.calling) { company.clear(); notice('已取消招呼'); }
       else if (bench) closeBench();
       else onExitRequest?.();
-    } else if (k==='g') {
-      if (!e.repeat) lounge();
+    } else if (k==='g' || k==='j') {
+      if (!e.repeat) lounge(k==='j');
     } else if (k==='h') {
       if (!e.repeat) toggleHome();
     } else if (k==='v') {
@@ -2316,13 +2412,14 @@ export function createCabinWorld(deps) {
   }
 
   function petPriority(x,y) {
-    return !!(field && deps.petAt?.(x,y) && (mode==='use' || !field.hitTest(x,y,layer)));
+    return !!(field && !trail?.drawer && !trail?.crossing && deps.petAt?.(x,y) && (mode==='use' || !field.hitTest(x+pan(),y,layer)));
   }
   function ignored(e) {
     return !!e.target.closest?.('.cabin-ui,.cabin-return-portal,.pet-menu,#chat-box,#conversation-tools,#concert-bar,.stage-bubble');
   }
   function contextMenu(e) {
     if (!field || exit || loading) return false;
+    if (trail?.drawer || trail?.crossing || exploring() && !trail.editor) {e.preventDefault();return true;}
     if (e.target.closest?.('.cabin-ui,.cabin-return-portal')) { e.preventDefault(); return true; }
     if (ignored(e)) return false;
     if (selection) { e.preventDefault(); stopActions(); return true; }
@@ -2331,7 +2428,7 @@ export function createCabinWorld(deps) {
       companions(deps.petAt(e.clientX,e.clientY));
       return true;
     }
-    const b = field.hitTest(e.clientX,e.clientY,layer);
+    const b = field.hitTest(e.clientX+pan(),e.clientY,layer);
     if (!b) return false;
     stopActions();
     moments?.interrupt();
@@ -2361,9 +2458,17 @@ export function createCabinWorld(deps) {
   }
   function down(e) {
     if (exit || loading || e.button!==0 || drag || !e.isPrimary) return;
-    const x=e.clientX, y=e.clientY;
+    if(e.target.closest?.('[data-trail="local-choice"],.cabin-hall,.cabin-arcade,.arcade-result'))return;
+    trail?.input();
+    if (trail?.drawer || trail?.crossing) return;
+    const x=e.clientX+pan(), y=e.clientY;
     const quick = e.target.closest?.('#cabin-hotbar [data-slot]');
     if (!quick && (ignored(e) || !stageRoot.contains(e.target))) return;
+    if (exploring() && !trail.editor) {
+      if (!panel.hidden) return closePanel();
+      if (!petPriority(e.clientX,y)) trail.ground(x);
+      return;
+    }
     if (!quick && selection) {
       e.preventDefault();
       e.stopPropagation();
@@ -2384,7 +2489,7 @@ export function createCabinWorld(deps) {
       director.stop();
       if (petBench) closeBench();
     }
-    if (!quick && petPriority(x,y)) return;
+    if (!quick && petPriority(e.clientX,y)) return;
     const cell = field.cellAt(x,y);
     if (!cell && !quick) return;
     const b = cell && field.at(cell.col,cell.row,layer);
@@ -2396,7 +2501,7 @@ export function createCabinWorld(deps) {
   }
   function move(e) {
     if (exit || loading) return;
-    const x=e.clientX, y=e.clientY;
+    const x=e.clientX+pan(), y=e.clientY;
     pointer = {x,y};
     pointerAt = now();
     ghost.hidden = true;
@@ -2412,7 +2517,7 @@ export function createCabinWorld(deps) {
       mark(drag.icon,x,y,34);
       return;
     }
-    if (ignored(e) || !cell || !panel.hidden || deps.isBusy?.() || petPriority(x,y)) return;
+    if (ignored(e) || !cell || !panel.hidden || deps.isBusy?.() || petPriority(e.clientX,y)) return;
     if (drag && !drag.source) paint(cell,e.shiftKey);
     if (mode!=='build') return;
     const type = slots[slot];
@@ -2443,7 +2548,7 @@ export function createCabinWorld(deps) {
       if (source.type && layer==='fg') toggle(source);
       return;
     }
-    const x=e.clientX,y=e.clientY;
+    const x=e.clientX+pan(),y=e.clientY;
     const target = field.hitTest(x,y);
     if (target?.type==='workbench' && target!==source) return feed(target,source);
     if (grid?.contains(e.target)) return feed(bench,source);
@@ -2536,7 +2641,7 @@ export function createCabinWorld(deps) {
   function schedule() {
     cancel(skitTimer);
     skitTimer = later(() => {
-      if (canPlay() && !playBlocked() && !moments?.peaceful && now()-lastEdit>=10000 && !life?.isAnySleeping()) {
+      if (!exploring() && !trail?.reserved && canPlay() && !playBlocked() && !moments?.peaceful && now()-lastEdit>=10000 && !life?.isAnySleeping()) {
         triggerRoutine();
       }
       schedule();
@@ -2594,6 +2699,17 @@ export function createCabinWorld(deps) {
     });
   }
   function fitRoom() {
+    const {width:innerWidth,height:innerHeight}=viewport();
+    if (plain()) {
+      // A column remains at the same position in the landscape across resizes.
+      // The viewport and the physics grid have different widths outdoors.
+      field.viewWidth=innerWidth;
+      field.portalRightReserve=0;
+      field.buildLeftPx=innerWidth*.375;
+      field.fixedSize=innerWidth/field.span;
+      field.resize({width:innerWidth*3,height:innerHeight,floor:floorVal()});
+      return;
+    }
     // A zoom preference changes the grid, never the positions stored for existing furniture.
     const used = Math.max(0, ...field.blocks.map(b => b.col + blockDims(b.type).w));
     const available = innerWidth - field.portalRightReserve - 32;
@@ -2604,9 +2720,13 @@ export function createCabinWorld(deps) {
     field.resize({width:innerWidth,height:innerHeight,floor:floorVal()});
   }
   function onResize(scaleChanged = false) {
-    if (!field || exit) return;
-    const resized = scaleChanged === true || innerWidth!==field.width || innerHeight!==field.height;
+    // The game has a separate camera. Resize the cabin once on return so a
+    // rotation or a maximized window cannot silently forfeit a round.
+    if (!field || exit || parlor?.projecting) return;
+    const {width:innerWidth,height:innerHeight}=viewport();
+    const resized = scaleChanged === true || innerWidth!==(field.viewWidth || field.width) || innerHeight!==field.height;
     if (resized) {
+      if(trail?.cooperation)trail.cancel();
       stopActions(false);
       moments?.interrupt();
       company?.clear();
@@ -2634,7 +2754,7 @@ export function createCabinWorld(deps) {
     for (const { role,col,row } of previous) {
       if (deps.isDragging?.(role) || bedOccupants.has(role)) continue;
       stopRoleMotion(role);
-      const x = clamp(field.colToX(Math.min(col, field.cols-1)),40*petScale(),innerWidth-field.portalRightReserve-16);
+      const x = clamp(field.colToX(Math.min(col, field.cols-1)),40*petScale(),field.width-field.portalRightReserve-16);
       place(role,x,field.tierTopY(clamp(row,0,field.maxRows-1)-1));
     }
     world.style.setProperty('--cabin-floor',field.floor+'px');
@@ -2642,10 +2762,145 @@ export function createCabinWorld(deps) {
     blocks.style.setProperty('--cabin-origin-x',field.originX+'px');
     blocks.style.setProperty('--cabin-floor',field.floor+'px');
     Object.assign(portalEl.style,{width:PORTAL_W+'px',height:PORTAL_H+'px',bottom:field.floor+'px',left:(innerWidth-80)+'px'});
+    if (exploring()) Object.assign(portalEl.style,{left:'94.8%',width:Math.min(PORTAL_W,innerWidth*.084)+'px',height:Math.min(PORTAL_H,innerWidth*.112)+'px'});
     render();
     recheckFeet();
+    trail?.resize();
+  }
+  function connectField(supplies,results) {
+    director=choreography();
+    life=buildLife();
+    company=buildCompany();
+    moments=buildMoments();
+    actions=buildActions();
+    home=buildHomestead(supplies);
+    parlor=buildParlor(results);
+    ambianceSig='';
+    renderBar();
+  }
+  function prepareTrip() {
+    stopActions();
+    director.stop();
+    company.clear();
+    moments.interrupt();
+    closePanel();
+    closeBench();
+    life.wakeAll({silent:true});
+    for (const r of roles()) releaseActor(r);
+    mode='use';
+    layer='fg';
+    renderBar();
+    ghost.hidden=true;
+  }
+  function visitField(scene) {
+    if (scene==='plain') return outdoor;
+    if (scene==='mine') return cavern;
+    if (scene!=='home') return indoor;
+    const key=trail.state.residence;
+    const entry=findResidences(outdoor).find(h=>h.key===key);
+    if (!entry || (!rooms.has(key) && rooms.size>=MAX_ROOMS)) {
+      trail.state.scene='plain';
+      return outdoor;
+    }
+    const room=rooms.get(key) || {};
+    if (!room.field) {
+      const {width:innerWidth,height:innerHeight}=viewport();
+      const saved=room.layout;
+      const base=indoor.exportState().prefs;
+      const size=Math.max(10,Math.min(42,Math.floor((innerWidth-196)/22)));
+      const plot=new CabinBlockField({width:innerWidth,height:innerHeight,cellSize:size,...base,inventory:saved?.inventory});
+      if (!saved) furnishResidence(plot,entry.style);
+      else for (const b of saved.blocks) plot.add(b);
+      plot.solveRedstone({restore:true});
+      plot.settleGravity();
+      rooms.set(key,{field:plot});
+    }
+    return rooms.get(key).field;
+  }
+  function swapField(scene,x) {
+    const stock=home.snapshot(),record=parlor.snapshot();
+    for (const id of field.drops.keys()) field.collect(id);
+    cancelActivity();
+    for(const n of tiles.values()) n.remove();
+    tiles.clear();played.clear();bubbleCooldowns.clear();
+    field=visitField(scene);
+    blast=null;
+    lastEdit=now();
+    wasHouse=!!field.detectHouses().length;
+    fitRoom();
+    connectField(stock,record);
+    arrivalX=x;
+    placePetsSafely();
+    arrivalX=undefined;
+    onResize();
+    seatArrivalsTogether();
+    scheduleLife();
+    schedule();
+  }
+  function mountTrail(saved) {
+    return createTrail({
+      root:stageRoot,wall:world,el,now,roles,name:roomName,field:()=>field,home:()=>home,
+      arrival:deps.arrival?.()!==false,consult:deps.consult,councilMode:deps.councilMode,
+      arcadeInvite:deps.arcadeInvite?.()===true,
+      parlor:()=>parlor.snapshot(),canSeat:()=>parlor.canSeat(),
+      play(id){
+        if(id==='board' || isParlor(id)) {
+          const game=id==='board'?(Math.random()<.5?'four':'gomoku'):id;
+          return parlor.start(game,'auto')==='started';
+        }
+        if(id==='read' && roles().length===2 && !moments.request('book'))return true;
+        company.run(id==='read'?'story':'ball');
+        return company.busy;
+      },
+      outdoor,rooms,petHeight:r=>getBodies?.()?.[r]?.layout?.box?.h ?? 92*petScale(),
+      canRoll:()=>mode==='use' && !parlor?.busy && !actions?.busy && !selection,
+      pan(offset) {
+        const translate=offset?-offset+'px 0':'';
+        blocks.style.translate=effects.style.translate=translate;
+        deps.camera?.(offset);
+      },
+      clearBubble:deps.clearBubble,
+      canReach,move:moveRoleToCell,stop:stopRoleMotion,point:bodyPoint,hand,jump,turn:turnTo,moving:isMoving,
+      place,gait:deps.setGait,stopNod:deps.stopNod,
+      zoom(value) {
+        const scale=petScale()*value;
+        stageRoot.style.setProperty('--cabin-pet-scale',String(scale));
+        deps.setPetScale?.(scale);
+      },
+      say:deps.showBubble,speaking:deps.speaking,face:setPose,sound,spark,notice,save,reduced,
+      effects,gaze:(role,aim)=>deps.setPetGaze?.(role,aim),
+      nod:r=>{if(!reduced())deps.nod?.(r);},sleeping:r=>bedOccupants.has(r) || deps.getPetMode?.(r)==='sleep',
+      dragging:r=>!!deps.isDragging?.(r),autoplay:()=>autoBuild,
+      locked:()=>exit || loading || !!drag || !!deps.isBusy?.(),
+      occupied:()=>playBlocked() || moments.busy || roles().some(isMoving) || life.isAnySleeping(),
+      canTravel:()=>{
+        if (!director.building() && !fuses.size && !mining.size && !savingPlan) return true;
+        notice('等手上的工作结束再推门吧。');
+        return false;
+      },
+      exit:onExitRequest,prepare:prepareTrip,swap:swapField,lounge,startHome:toggleHome,company:companions,
+      stepOut(x) {
+        // Walk away from the threshold on a clear floor. In a furnished
+        // doorway keep the safe landing already selected by the pathfinder.
+        const list=roles().sort((a,b)=>bodyPoint(a).x-bodyPoint(b).x);
+        return Promise.all(list.map((role,i)=>{
+          const end=bodyPoint(role).x,start=x+(i*1.65+.32)*field.cellSize;
+          if (end<=start || !deps.walkRole) return;
+          for(let c=field.xToCol(start);c<=field.xToCol(end);c++) {
+            if(isSolid(field.at(c,0)) || isSolid(field.at(c,1)) || field.at(c,0)?.type==='bed')return;
+          }
+          place(role,start,field.tierTopY(-1),1);
+          return deps.walkRole(role,end,{run:true,yPx:field.tierTopY(-1),timeoutMs:545});
+        }));
+      },
+      panelOpen:()=>!panel.hidden || !!bench || !!selection || !!company.calling,
+      closePanels(){ closePanel();closeBench(); },
+      soundToggle:deps.soundToggle,soundOn:deps.soundOn,
+      action:id=>ui.querySelector('[data-action="'+id+'"]')?.click(),
+    },saved);
   }
   function hydrate(state) {
+    const {width:innerWidth,height:innerHeight}=viewport();
     loading=false;
     safe=state?.prefs?.safeTnt!==false;
     autoBuild=state?.prefs?.autoBuild!==false;
@@ -2671,19 +2926,32 @@ export function createCabinWorld(deps) {
       }
       furnishRoom(field);
     }
+    if (deps.adventure) {
+      indoor=field;
+      if (!state?.layout?.blocks) fitRoom();
+      outdoor=new CabinBlockField({width:innerWidth*3,height:innerHeight,...state?.prefs,
+        portalRightReserve:0,inventory:state?.plain?.inventory});
+      outdoor.span=state?.prefs?.trail?.span || clamp(Math.round((state?.plain?.cols ? (state.plain.cols+1)/.89 :
+        innerWidth/(baseCellSize(innerWidth,0)*roomScale/100))),26,256);
+      cavern=new CabinBlockField({width:innerWidth,height:innerHeight,portalRightReserve:Math.round(innerWidth*.09)});
+      for(const [key,layout] of Object.entries(state?.rooms || {})) rooms.set(key,{layout});
+      for (const b of state?.plain?.blocks ?? []) outdoor.add(b);
+      // Both maps are saved together, even if one has never been shown.
+      field=outdoor;
+      fitRoom();
+      outdoor.solveRedstone({restore:true});
+      outdoor.settleGravity();
+      trail=mountTrail(state?.prefs?.trail);
+      field=visitField(trail.state.scene);
+      fitRoom();
+      wasHouse=!!field.detectHouses().length;
+    }
     const shield=hud.querySelector('[data-action="safe"]');
     shield.textContent=safe?'防爆开':'防爆关';
     shield.classList.toggle('danger',!safe);
     syncAutoplayButton();
-    director=choreography();
-    life=buildLife();
-    company=buildCompany();
-    moments=buildMoments();
-    actions=buildActions();
-    home=buildHomestead(state?.prefs?.homestead);
-    parlor=buildParlor(state?.prefs?.parlor);
-    ambianceSig='';
-    renderBar();
+    connectField(state?.prefs?.homestead,state?.prefs?.parlor);
+    if (exploring() || trail?.state.scene==='home') placePetsSafely();
     onResize();
     if (deps.getBodies) {
       // A clear tile behind the two-high workbench can still trap an arriving
@@ -2699,6 +2967,7 @@ export function createCabinWorld(deps) {
       });
       if (blocked.length) placePetsSafely(blocked);
     }
+    seatArrivalsTogether();
     scheduleLife();
     schedule();
   }
@@ -2718,13 +2987,14 @@ export function createCabinWorld(deps) {
     blueprints=[];
     field=new CabinBlockField({width:innerWidth,height:innerHeight,floor:floorVal()});
     world = el(stageRoot,'div','#cabin-world');
-    world.innerHTML = createCabinBackdropSvg();
+    if (!deps.adventure) world.innerHTML = createCabinBackdropSvg();
     ambiance=el(world,'div','cabin-ambiance');
     ambianceSig='';
     el(world,'div','cabin-vignette');
     el(world,'div','cabin-floor-strip');
     stageRoot.prepend(world);
-    const returnLabel=cabinClock.fullscreen ? '保存离屋' : '穿门回桌面';
+    const returnLabel=globalThis.document?.documentElement?.dataset?.localGame ? '存档退出' :
+      cabinClock.fullscreen ? '保存离屋' : '穿门回桌面';
     portalEl=button(stageRoot,'','exit',returnLabel+' (Esc)');
     portalEl.className='cabin-return-portal';
     portalEl.innerHTML=createPortalSvgMarkup({idPrefix:'cabin-ret-np'});
@@ -2763,14 +3033,18 @@ export function createCabinWorld(deps) {
     listen(window,'pointermove',move);
     for (const type of ['pointerup','pointercancel','blur']) listen(window,type,up);
     listen(window,'keydown',keydown,true);
+    listen(window,'keyup',e=>trail?.release(e.key.toLowerCase()),true);
+    listen(window,'blur',()=>trail?.release());
+    listen(window,'visibilitychange',()=>{if(document.hidden)trail?.release();},true);
     if (document.addEventListener) listen(document,'visibilitychange',()=>{
       if (cabinClock.paused) { stopActions(false); moments?.interrupt(); }
     });
     listen(portalEl,'click',() => onExitRequest?.());
     listen(stageRoot,'wheel',e => {
-      if (!exit && !loading && panel.hidden && !bench && !drag && e.deltaY && !e.ctrlKey && !e.target.closest?.('input,textarea,.pet-menu,#chat-box')) {
+      if (parlor?.projecting) return;
+      if (!exit && !loading && !trail?.drawer && !trail?.crossing && panel.hidden && !bench && !drag && e.deltaY && !e.ctrlKey && !e.target.closest?.('input,textarea,.pet-menu,#chat-box,.cabin-panel')) {
         e.preventDefault();
-        select(slot+Math.sign(e.deltaY));
+        if (!trail?.wheel(e.deltaY) && (!exploring() || trail?.editor)) select(slot+Math.sign(e.deltaY));
       }
     });
     setCustomArt(customArt);
@@ -2780,7 +3054,7 @@ export function createCabinWorld(deps) {
     onResize();
     state.then(saved=>{
       if (scope===controller && !exit) hydrate(saved);
-    }).catch(()=>{
+    },()=>{
       if (scope!==controller || exit) return;
       canSave=false;
       hydrate(null);
@@ -2792,7 +3066,7 @@ export function createCabinWorld(deps) {
       const rect = portalEl.getBoundingClientRect?.();
       if (rect && rect.width > 0 && rect.height > 0) {
         return {
-          x: rect.left + rect.width * 0.5,
+          x: rect.left + rect.width * 0.5 + pan(),
           y: rect.top + rect.height * 0.5,
           width: rect.width,
           height: rect.height,
@@ -2810,12 +3084,15 @@ export function createCabinWorld(deps) {
   function prepareExit() {
     if (!field) return null;
     if (!exit) {
+      if(trail?.cooperation)trail.cancel();
       parlor?.stop('leave');
       stopActions(false);
       director?.stop();
       life?.wakeAll();
       save(true);
       exit=true;
+      trail?.freeze();
+      stageRoot.classList.remove('trip-working');
       controller.abort();
       cancelActivity();
       portalEl.disabled=true;
@@ -2831,6 +3108,7 @@ export function createCabinWorld(deps) {
   function destroy() {
     if (!field) return;
     prepareExit();
+    trail?.close();
     for (const n of [world,blocks,ui,effects,portalEl]) n.remove();
     tiles.clear();
     played.clear();
@@ -2842,11 +3120,15 @@ export function createCabinWorld(deps) {
     moments=momentMarks=company=parlor=null;
     actions=actionView=actionCtx=selection=null;
     home=homeLabel=homeBoard=nextHome=null;
+    trail=indoor=outdoor=cavern=null;
+    rooms.clear();
     pointerAt=ambianceSig=null;
   }
   return {enter,destroy,prepareExit,onResize,resetPreset,triggerRoutine,getReturnPortalCenter,setCustomArt,chatAction,chatStatus,
+    walkWidth:()=>plain()?field.width:null,pan,
     isOpen:()=>!!field,hit:()=>!!field,contextMenu,petPriority,onPetDropped,onPetDragMove,onPetDragEnd,
     moveRoleToCell,placePetsSafely,onPetPressed,
+    floor:floorVal,partyChanged:()=>trail?.refresh(),trackPet:()=>trail?.point(),
     companions, cancelCompany: () => {
       stopActions();
       moments?.interrupt();

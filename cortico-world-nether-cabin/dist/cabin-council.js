@@ -3,6 +3,10 @@ import { CabinTurn, cleanChoice } from './cabin-turn.js';
 import { consoleOrigin, originFor, panelAt, SELF, STAGE } from './cabin-link.js';
 import { PLACES, PRIORITIES, planOf } from '../web/cabin-council.js';
 import { HOUSE_STYLES } from '../web/cabin-homestead-plan.js';
+import { OUTINGS, isOuting, recentIds } from '../web/cabin-outings.js';
+import { isArcade } from '../web/cabin-parlor-data.js';
+import { newTrail, readTrail } from '../web/cabin-packs.js';
+import { farmTargets } from '../web/cabin-farm.js';
 
 const ROUND_MS=45000;
 const isTicket=value=>typeof value==='string' && /^[a-f0-9-]{36}$/.test(value);
@@ -23,7 +27,51 @@ function facts(available,stock) {
 function describe(plan) {
   return [plan.place,plan.priority,plan.style].join(' / ');
 }
-function brief({styles,stock},first,second) {
+function outingFacts(input) {
+  const options=Object.keys(OUTINGS).filter(id=>Array.isArray(input?.options) && input.options.includes(id));
+  if(!options.length)deny();
+  const count=(n,max=20)=>Number.isSafeInteger(n) && n>=0 && n<=max?n:0;
+  const seat=p=>({hp:count(p?.hp),food:count(p?.food)});
+  return {topic:'outing',options,host:seat(input.host),guest:seat(input.guest),
+    scene:['plain','mine','cabin','home'].includes(input.scene)?input.scene:'plain',
+    weather:['rain','snow'].includes(input.weather)?input.weather:'clear',
+    ripe:count(input.ripe,3),pick:input.pick===true,home:input.home===true,
+    visits:recentIds(input.visits),recent:recentIds(input.recent)};
+}
+function arrival(options,prefs) {
+  const s=readTrail(prefs.trail) || newTrail();
+  return outingFacts({options,host:s.host,guest:s.guest,scene:s.scene,weather:prefs.sky,
+    ripe:farmTargets(s.farm).filter(t=>t.kind==='harvest').length,
+    pick:prefs.homestead?.pick,home:prefs.homestead?.complete,
+    visits:s.outings?.visits,recent:s.outings?.recent});
+}
+function idea(choice,state) {
+  if(state.topic!=='outing')return planOf(choice);
+  return isOuting(choice?.activity)?{activity:choice.activity}:null;
+}
+function allows(state,p) {
+  return p && (state.topic==='outing'?state.options.includes(p.activity):state.styles.includes(p.style));
+}
+function outingBrief(s,a,b) {
+  const name=p=>OUTINGS[p.activity]+'（'+p.activity+'）';
+  const options=s.options.map(id=>id+' '+OUTINGS[id]).join('、');
+  const role=!a?'你先提个想玩的点子。':!b?'伙伴提议'+name(a)+'。你可以赞成，也可以提一个自己更想做的活动。':
+    '你提议'+name(a)+'，伙伴想'+name(b)+'。请敲定，只从这两项里选一个。';
+  const location={plain:'原野',mine:'矿洞',home:'自建房',cabin:'初始小屋'}[s.scene];
+  const weather={rain:'下雨',snow:'下雪',clear:'晴天'}[s.weather];
+  const stats=p=>'生命'+p.hp+'、饱食'+p.food;
+  const history=ids=>ids.map(k=>OUTINGS[k]).join('、') || '暂无';
+  const outing=s.options.every(isArcade)?'这次约好去星灯游戏厅，两人一起挑一台玩一局。':'';
+  return ['进门商量。'+outing+role+'按自己的性格和记得的共同经历选一件事，留意伙伴状态，试试最近没玩过的。',
+    '你们在'+location+'，'+weather+'。主位'+stats(s.host)+'，伙伴'+stats(s.guest)+'，满值均为20。'+
+    '菜园成熟'+s.ripe+'垄。'+(s.pick?'已有石镐。':'')+(s.home?'已建过家。':''),
+    '前几次进门提议（新到旧）是'+history(s.visits)+'。最近安排过'+history(s.recent)+'。',
+    '可选 activity 为 '+options+'。只选一个意愿，路程、材料、意外和互助由木屋处理，不预演结果。',
+    '只填 requestId、activity 和一句给伙伴的中文短句 line（不超过36字）。不要填写 place、style 或 priority，不谈私事。'].join('\n');
+}
+function brief(state,first,second) {
+  if(state.topic==='outing')return outingBrief(state,first,second);
+  const {styles,stock}=state;
   const site=Object.entries(PLACES).map(([k,p])=>k+' '+p.label+'（'+p.wood+'、'+p.stone+'）').join('，');
   const types=HOUSE_STYLES.filter(s=>styles.includes(s.id)).map(s=>s.id+' '+s.label+'（木'+s.wood+'石'+s.stone+'）').join('，');
   const priorities=Object.entries(PRIORITIES).map(([id,label])=>id+' '+label).join('，');
@@ -101,7 +149,7 @@ export class CabinCouncil {
       if (method==='councilReady') {
         if (arg?.from!==peer || arg?.to!==own) deny();
         await this.verifyStage(arg.stagePort);
-        return {ok:true,instance:this.instance};
+        return {ok:true,instance:this.instance,...(arg.topic==='outing' && {topic:'outing'})};
       }
       if (method!=='councilInvite' || !isTicket(arg?.id) || this.incoming || Date.now()<this.next) deny();
       // A fresh, one-use invitation must also exist in this peer's configured room.
@@ -109,15 +157,17 @@ export class CabinCouncil {
       const controller=this.active=new AbortController();
       try {
         const offer=await panelAt(peer,SELF+'councilClaim',[{id:current.id,target:this.instance}]);
-        const first=planOf(offer?.first);
-        if (!offer?.ok || !first) deny();
-        const safe=facts(offer.facts?.styles,offer.facts?.stock);
-        if (!safe.styles.includes(first.style)) deny();
+        if (!offer?.ok) deny();
+        const outing=offer.facts?.topic==='outing';
+        const safe=outing?outingFacts(offer.facts):facts(offer.facts?.styles,offer.facts?.stock);
+        const first=idea(offer.first,safe);
+        if (!allows(safe,first)) deny();
         await this.verifyStage(offer.stagePort);
         if (controller.signal.aborted || this.role!=='guest') deny();
         this.next=Date.now()+60000;
-        const answer=await this.turn.ask(this.world.hostApi,brief(safe,first),controller.signal,ROUND_MS);
-        if (!safe.styles.includes(answer.style) || controller.signal.aborted) deny();
+        const answer=await this.turn.ask(this.world.hostApi,brief(safe,first),controller.signal,ROUND_MS,outing,
+          choice=>allows(safe,choice));
+        if (!allows(safe,answer) || controller.signal.aborted) deny();
         return {ok:true,answer};
       } finally {
         if (this.incoming===current) this.incoming=this.active=null;
@@ -133,7 +183,8 @@ export class CabinCouncil {
     check();
     if (this.active || Date.now()<this.next ||
         (server.party ? !server.party.guest:this.world.groupChoice===false)) deny();
-    const state=facts(available,server.cabin.prefs.homestead);
+    const outing=available?.topic==='outing';
+    const state=outing?arrival(available.options,server.cabin.prefs):facts(available,server.cabin.prefs.homestead);
     const controller=this.active=new AbortController();
     const abort=()=>controller.abort();
     signal.addEventListener('abort',abort,{once:true});
@@ -146,20 +197,22 @@ export class CabinCouncil {
       const pair=await this.checkSelf();
       peer=pair.peer;
       const stagePort=server.party ? Number(new URL(server.party.origin).port):0;
-      const ready=await panelAt(peer,SELF+'councilReady',[{from:pair.own,to:peer,stagePort}],3000);
+      const ready=await panelAt(peer,SELF+'councilReady',[{from:pair.own,to:peer,stagePort,...(outing && {topic:'outing'})}],3000);
       check();
-      if (!ready?.ok || !isTicket(ready.instance) || ready.instance===this.instance || controller.signal.aborted) deny();
+      if (!ready?.ok || (outing && ready.topic!=='outing') || !isTicket(ready.instance) || ready.instance===this.instance || controller.signal.aborted) deny();
       // No automatic retries. At most one proposal, one response and one tie-break.
       this.next=Date.now()+60000;
       const ask=async (first,second)=>{
-        const raw=await this.turn.ask(this.world.hostApi,brief(state,first,second),controller.signal,ROUND_MS);
+        const eligible=choice=>allows(state,choice) && (!second || (outing?
+          [first.activity,second.activity].includes(choice.activity):replyMatches(choice,first,second)));
+        const raw=await this.turn.ask(this.world.hostApi,brief(state,first,second),controller.signal,ROUND_MS,outing,eligible);
         check();
-        if (!state.styles.includes(raw.style) || (second && !replyMatches(raw,first,second))) deny();
+        if (!eligible(raw)) deny();
         return raw;
       };
       const proposal=await ask();
       emit({role:'host',...proposal});
-      const first=planOf(proposal);
+      const first=idea(proposal,state);
       ticket=randomUUID();
       this.outgoing={id:ticket,target:ready.instance,stagePort,facts:state,first};
       const peerAnswer=panelAt(peer,SELF+'councilInvite',[{id:ticket}],ROUND_MS+4500);
@@ -169,13 +222,13 @@ export class CabinCouncil {
       check();
       if (!result?.ok || !this.outgoing?.claimed || controller.signal.aborted) deny();
       ticket=this.outgoing=null;
-      const answer=cleanChoice(result.answer);
-      if (!answer || !state.styles.includes(answer.style)) deny();
+      const answer=cleanChoice(result.answer,outing);
+      if (!allows(state,answer)) deny();
       emit({role:'guest',...answer});
-      if (suggestions(first,answer)) return first;
-      const final=await ask(first,planOf(answer));
+      if (outing?first.activity===answer.activity:suggestions(first,answer)) return first;
+      const final=await ask(first,idea(answer,state));
       emit({role:'host',...final});
-      return planOf(final);
+      return idea(final,state);
     } finally {
       signal.removeEventListener('abort',abort);
       controller.abort();

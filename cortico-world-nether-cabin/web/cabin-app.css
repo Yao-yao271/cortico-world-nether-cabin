@@ -149,6 +149,8 @@ body {
 .cabin-figure:not(.ready) {
   opacity: 0;
 }
+.cabin-pet[data-art="linked"] .cabin-pet-fallback,
+.cabin-pet[data-art="linked"] .cabin-pet-shadow { display: none; }
 
 .cabin-pet[data-art="loading"] .cabin-pet-fallback {
   visibility: hidden;
@@ -169,7 +171,7 @@ body {
 .cabin-pet.walking { --cabin-step: 240ms; }
 .cabin-pet.running { --cabin-step: 140ms; }
 
-.cabin-pet:is(.walking, .running) :is(.cabin-pet-svg, .cabin-figure:not(.stepping)) {
+.cabin-pet:is(.walking, .running) .cabin-pet-svg {
   animation: cabin-pet-walk var(--cabin-step) ease-in-out infinite alternate;
 }
 

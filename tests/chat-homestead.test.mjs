@@ -2,12 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCabinWorld } from '../cortico-world-nether-cabin/web/cabin-world.js';
 import { houseSteps } from '../cortico-world-nether-cabin/web/cabin-homestead-plan.js';
+import { PARLOR } from '../cortico-world-nether-cabin/web/cabin-parlor-data.js';
 
 // Run the same room and travel callbacks as the cabin page without a real
 // browser, saved data, or live council. Time advances one scheduled event at a time.
 function setup(t,{stock={},roles=['host','guest'],blocks=[],autoBuild=false,parlor,
-  width=1152,height=720,roomScale=75,guestX=width*.60}={}) {
-  t.mock.method(Math,'random',()=>.5);
+  width=1152,height=720,roomScale=75,guestX=width*.60,roll=.5}={}) {
+  t.mock.method(Math,'random',()=>roll);
   class Element extends EventTarget {
     children=[]; dataset={}; style={setProperty(){}};
     classList={toggle(){},add(){},remove(){},contains(){return false;}};
@@ -71,7 +72,10 @@ const started={ok:true,code:'started'};
 const paused={ok:true,code:'paused'};
 
 test('two visitors invite each other without chat and alternate first move after a completed game',async t=>{
-  const {act,status,room,until,tick,scores,calls}=setup(t,{blocks:null,stock:{complete:true},autoBuild:true});
+  // The fallback lounge now draws from all seven activities. Ask its
+  // random source for a four-in-a-row invitation to test first moves.
+  const choices=Object.keys(PARLOR),roll=(choices.indexOf('four')+.5)/choices.length;
+  const {act,status,room,until,tick,scores,calls}=setup(t,{blocks:null,stock:{complete:true},autoBuild:true,roll});
   const original=room.getBlocks().map(b=>[b.type,b.col,b.row]);
   await until(()=>status().activity?.ply>=2);
   assert.equal(status().activity.first,'host');
@@ -96,7 +100,7 @@ test('two visitors invite each other without chat and alternate first move after
 
 test('local television and records can be requested solo, with no phone, game or model side effects',async t=>{
   const {act,status,until,calls,room}=setup(t,{roles:['host']});
-  assert.equal(act({action:'play',game:'four'}).code,'need_pair');
+  for(const game of ['four','volley','bridge','berries','snowball','fishing','bakery','paint'])assert.equal(act({action:'play',game}).code,'need_pair');
   for (const game of ['record','tv']) {
     assert.deepEqual(act({action:'play',game}),started);
     await until(()=>status().activity?.phase==='play');

@@ -45,6 +45,7 @@ export function houseSteps(left,style=DEFAULT_HOUSE_STYLE) {
 function obstruction(field,left,own) {
   const right = left+HOUSE_WIDTH-1;
   if (!field.inside(left-1,0) || !field.inside(right+1,HOUSE_HEIGHT-1) ||
+      (field.buildLeftPx && field.colToX(left)-field.cellSize/2<field.buildLeftPx) ||
       field.colToX(right+1)+field.cellSize/2 > field.width-field.portalRightReserve ||
       field.tierTopY(HOUSE_HEIGHT-1)<0) return '需要七格宽、六格高的空地，两端门外各留一格。';
   for (const b of field.blocks) {
@@ -62,7 +63,8 @@ export function findHomestead(field,actors,point,canReach,style=DEFAULT_HOUSE_ST
   for (let left=1; left+HOUSE_WIDTH<field.cols; left++) {
     if (obstruction(field,left)) continue;
     const cost = positions.reduce((sum,x,i)=>sum+Math.abs(x-field.colToX(left+1+i*4)),0) +
-      Math.abs(field.colToX(left+3)-field.width/2)*.5;
+      (field.buildLeftPx ? Math.abs(field.colToX(left+3)-(field.viewWidth||field.width)*.5625)*4 :
+        Math.abs(field.colToX(left+3)-field.width/2)*.5);
     options.push({left,cost});
   }
   options.sort((a,b)=>a.cost-b.cost);

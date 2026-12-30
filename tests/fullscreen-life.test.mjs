@@ -99,7 +99,7 @@ test('Edge: a linked fullscreen visit keeps gathering without foreground frames 
 
   assert.equal((await page.goto(launches[0])).status(),200);
   assert.equal(await page.locator('html').getAttribute('data-view'),'fullscreen');
-  await page.locator('[data-block-type=bed]').waitFor();
+  await page.locator('#stage-root[data-scene=plain] .trip-door:visible').first().waitFor();
   await page.locator('.cabin-pet[data-art=linked]:visible').nth(1).waitFor();
   assert.deepEqual(await page.locator('.cabin-pet-tag:visible').allTextContents(),['青团','紫团']);
   const visit=world.server.visit;
@@ -143,6 +143,21 @@ test('Edge: a linked fullscreen visit keeps gathering without foreground frames 
   await until(()=>world.server.chatStatus()?.activity?.ply>=2,'two moves while minimized',18000);
   assert.ok(await page.evaluate(()=>document.hidden && !window.frameRan));
   await page.evaluate(()=>window.setMinimized(false));
+  await board.locator('[data-action=watch-stop]').click();
+  await page.keyboard.press('g');
+  await page.locator('[data-action=lounge-berries]').click();
+  await page.locator('.cabin-hall[data-phase=enter]').waitFor();
+  await page.evaluate(()=>{window.setMinimized(true);window.frameRan=false;requestAnimationFrame(()=>{window.frameRan=true;});});
+  await until(()=>{
+    const game=world.server.chatStatus()?.activity;
+    return game?.kind==='berries' && game.host+game.guest>0;
+  },'coin, zoom and catch a berry without foreground frames',19000);
+  assert.ok(await page.evaluate(()=>document.hidden && !window.frameRan));
+  await page.evaluate(()=>window.setMinimized(false));
+  await page.keyboard.press('Escape');
+  await page.locator('.cabin-hall').waitFor({state:'detached'});
+  assert.equal(world.server.cabin.prefs.parlor?.arcade,undefined);
+  assert.equal(world.server.visit,visit);
   assert.equal(stage.twilightVisits.size,2);
   await page.locator('.cabin-return-portal').click();
   await until(()=>!world.status().active && !world.status().fullscreenOpen && child.killed &&

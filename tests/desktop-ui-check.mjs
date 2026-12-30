@@ -1,3 +1,4 @@
+import {enterRoom} from './enter-room.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
@@ -48,6 +49,7 @@ try {
   await guest.waitFor({state:'hidden'});
   assert.equal(world.status().duo, false);
   await pet.dragTo(gate);
+  await enterRoom(page);
   await page.locator('.cabin-block').first().waitFor();
   assert.ok(world.status().active);
   assert.ok(await guest.isHidden());
@@ -134,6 +136,7 @@ try {
     const room = overlay.locator('#cabin-world');
     const pet = overlay.locator('.cabin-pet[data-role=host]');
     await pet.dragTo(gate);
+    await enterRoom(overlay);
     await room.waitFor();
     await overlay.locator('.cabin-block').first().waitFor();
     assert.equal(overlay.url(),address);

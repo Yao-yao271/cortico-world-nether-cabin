@@ -1,3 +1,4 @@
+import {enterRoom,changeParty} from './enter-room.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -39,6 +40,7 @@ const changedSky = async key => {
 try {
   await world.start();
   await page.goto(world.status().openUrl);
+  await enterRoom(page);
   await page.locator('[data-block-type=bed]').waitFor();
   assert.equal(await pets.count(),2);
   const [left,right]=await Promise.all([pets.first().boundingBox(),pets.last().boundingBox()]);
@@ -130,13 +132,13 @@ try {
   await pets.last().click();
   await done();
   await start('plane');
-  await page.locator('#btn-toggle-duo').click();
+  await changeParty(page,false);
   await done();
   assert.equal(await pets.count(),1);
   await page.keyboard.press('c');
   assert.equal(await action('moments').count(),0);
   await page.keyboard.press('Escape');
-  await page.locator('#btn-toggle-duo').click();
+  await changeParty(page,true);
   await start('mirror');
   await page.keyboard.press('Escape');
   await page.locator('#cabin-leave-overlay').waitFor();

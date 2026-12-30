@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { planOf, PLACES, PRIORITIES } from '../web/cabin-council.js';
 import { HOUSE_STYLES } from '../web/cabin-homestead-plan.js';
-import { isParlor, isBoard, parlorPrefs, parlorStatus } from '../web/cabin-parlor-data.js';
+import { isParlor, needsPair, parlorPrefs, parlorStatus } from '../web/cabin-parlor-data.js';
+import { ITEMS } from '../web/cabin-packs.js';
+import { readFarm, farmTargets } from '../web/cabin-farm.js';
+import { isOuting, recentIds } from '../web/cabin-outings.js';
 
 const phases = ['idle','paused','complete','collect','harvest','craft','build','plan','council','play'];
 const refusals = ['busy','blocked','no_space','stock_full','unreachable','done','idle','invalid','unavailable','no_table','need_pair'];
@@ -47,8 +50,49 @@ export function roomSummary(data) {
     if (plan && (key === 'lastTrip' || !complete)) stock[key] = plan;
   }
   const safe={phase,placed,total,duo,stock};
+  const trail=data.trail;
+  if (['plain','cabin','home','mine'].includes(trail?.scene)) {
+    const vitals={scene:trail.scene};
+    const recent=recentIds(trail.outings?.recent ?? trail.recent);
+    if(recent.length)vitals.recent=recent;
+    if(phase==='play' && duo && trail.choosing===true)vitals.choosing=true;
+    else if(phase==='play' && isOuting(trail.intention))vitals.intention=trail.intention;
+    // The guest controller rechecks this already condensed summary. Never
+    // pass raw plot coordinates, ore arrays or home identifiers into chat.
+    if (trail.scene==='plain' && [1,2].includes(trail.zone)) vitals.zone=trail.zone;
+    if (trail.scene==='mine') {
+      const depth=trail.mine?.depth ?? trail.depth;
+      if (integer(depth,2))vitals.depth=depth;
+    }
+    if (trail.scene==='home') vitals.lit=Array.isArray(trail.lights)?
+      trail.lights.includes(trail.residence):trail.lit===true;
+    const farm=readFarm(trail.farm);
+    const planted=farm?farm.plots.filter(p=>p.age).length:trail.planted;
+    const ripe=farm?farmTargets(farm).filter(t=>t.kind==='harvest').length:trail.ripe;
+    if(integer(planted,3) && planted>0 && integer(ripe,planted))Object.assign(vitals,{planted,ripe});
+    if(duo){
+      // Both the original page and the guest relay go through this allowlist.
+      // Actor positions, accident coordinates and unfinished jobs stay local.
+      const {team,cooperation}=trail;
+      const allowed=trail.scene==='mine'?['rescue','mining']:trail.scene==='plain'?['water']:['picnic'];
+      if(phase==='play' && allowed.includes(cooperation))vitals.cooperation=cooperation;
+      if(team && [team.meals,team.gifts,team.rescues].every(n=>integer(n,999999)) &&
+          (team.meals || team.gifts || team.rescues)){
+        const {meals,gifts,rescues,helper}=team;
+        vitals.team={meals,gifts,rescues};
+        if(rescues && ['host','guest'].includes(helper))vitals.team.helper=helper;
+      }
+    }
+    for (const role of (duo?['host','guest']:['host'])) {
+      const {hp,food,bag}=trail[role] || {};
+      if (integer(hp,20) && hp && integer(food,20) && Object.keys(ITEMS).every(k=>integer(bag?.[k],99))) {
+        vitals[role]={hp,food,bag:Object.fromEntries(Object.keys(ITEMS).map(k=>[k,bag[k]]))};
+      }
+    }
+    if (vitals.host && (!duo || vitals.guest)) safe.trail=vitals;
+  }
   const activity=parlorStatus(data.activity), parlor=parlorPrefs(data.parlor);
-  if (phase==='play' && activity && (duo || !isBoard(activity.kind))) safe.activity=activity;
+  if (phase==='play' && activity && (duo || !needsPair(activity.kind))) safe.activity=activity;
   if (parlor) safe.parlor=parlor;
   for (const key of ['order','delivered']) {
     const task=commandParams(data[key]);

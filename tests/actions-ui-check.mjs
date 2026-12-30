@@ -1,3 +1,4 @@
+import {enterRoom,changeParty} from './enter-room.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -27,6 +28,7 @@ const begin=async kind=>{await key('c');await btn('blocks-'+kind).click();};
 try {
   await world.start();
   await page.goto(world.status().openUrl);
+  await enterRoom(page);
   await page.locator('[data-block-type=bed]').waitFor();
   await btn('autoplay').click();
   const original=await page.locator('.cabin-block').count();
@@ -106,7 +108,7 @@ try {
   assert.equal(await page.locator('.cabin-block').count(),original+1);
   await key('v');
   await phase('mine');
-  await page.locator('#btn-toggle-duo').click();
+  await changeParty(page,false);
   await done();
   assert.equal(await page.locator('.cabin-pet:visible').count(),1);
   await page.emulateMedia({reducedMotion:'reduce'});

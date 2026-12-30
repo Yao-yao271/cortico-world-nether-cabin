@@ -52,11 +52,13 @@ export function mount(ctx) {
   const browserBtn = makeBtn('浏览器打开');
   const desktopBtn = makeBtn('开启桌面地狱门');
   const recallBtn = makeBtn('唤回桌宠');
+  const arcadeBtn = makeBtn('下次约游戏厅');
+  arcadeBtn.hidden = true;
   desktopBtn.hidden = recallBtn.hidden = true;
   const leaveBtn = makeBtn('叫回桌宠');
   leaveBtn.hidden = true;
   const refreshBtn = makeBtn('刷新状态');
-  actions.append(wideBtn, openBtn, browserBtn, leaveBtn, desktopBtn, recallBtn, refreshBtn);
+  actions.append(wideBtn, openBtn, arcadeBtn, browserBtn, leaveBtn, desktopBtn, recallBtn, refreshBtn);
 
   intro.append(statusRow, title, subtitle, actions);
 
@@ -101,6 +103,7 @@ export function mount(ctx) {
     wideBtn.disabled = busy || wideBlocked(lastState);
     openBtn.disabled = browserBtn.disabled = next || Boolean(lastState?.desktopBorrowed || lastState?.stageStowed) || lastState?.councilRole==='guest';
     desktopBtn.disabled = recallBtn.disabled = next;
+    arcadeBtn.disabled = next || !(lastState?.canInviteArcade || lastState?.arcadeInvite);
     leaveBtn.disabled = next;
     refreshBtn.disabled = next;
   }
@@ -110,6 +113,13 @@ export function mount(ctx) {
     const active = Boolean(state?.active);
     container.dataset.active = String(active);
     const partner=state?.councilRole==='guest';
+    const invited=state.arcadeInvite===true;
+    arcadeBtn.hidden=state.councilRole!=='host' || state.sharedChatOnly || state.desktopBorrowed || active;
+    arcadeBtn.disabled=busy || !(invited || state.canInviteArcade);
+    arcadeBtn.textContent=invited?'取消游戏厅邀约':'下次约游戏厅';
+    arcadeBtn.setAttribute('aria-pressed',String(invited));
+    arcadeBtn.title=invited?'取消后，下次双人进屋照常自由商量。':state.canInviteArcade?
+      '只约下一次双人进屋。她们会用自己的聊天模型商量机台，可能计费。':'请先开启自主玩耍和客厅自主相约。';
     const wide=!!state.fullscreenOpen;
     wideBtn.hidden=partner || (!wide && (!state.fullscreenAvailable || state.mode==='guest'));
     wideBtn.disabled=busy || wideBlocked(state);
@@ -131,7 +141,7 @@ export function mount(ctx) {
       desktopBtn.hidden=recallBtn.hidden=leaveBtn.hidden=true;
       badge.textContent='共享木屋 · 伙伴';
       subtitle.textContent='在这里聊天也能查进度、进屋和派工。请将两边的伙伴端口互相指向对方的控制台。';
-      statusText.textContent=state.sharedChatOnly?'只共享木屋，不额外发起模型商量。':'建家邀请会进入当前角色的主会话，留下记录并可能计费。';
+      statusText.textContent=state.sharedChatOnly?'只共享木屋，不额外发起模型商量。':'进门和建家邀请会进入当前角色的主会话，留下记录并可能计费。';
       valUrl.textContent='请从主位进入';
       valUrl.removeAttribute('href');
       return;
@@ -159,7 +169,8 @@ export function mount(ctx) {
       subtitle.textContent+=' 全屏木屋支持 Alt+Tab 切换，切走也能继续玩。';
     }
     if (state.councilRole==='host') subtitle.textContent+=state.sharedChatOnly
-      ? ' 两端可在聊天中派工，不额外发起模型商量。':' 双宠商量已开启。邀请会进入主会话并可能计费。';
+      ? ' 两端可在聊天中派工，不额外发起模型商量。':' 双宠商量已开启。双宠自主玩耍时每次来访会邀请各自主会话商量，可能计费。';
+    if (invited) subtitle.textContent+=' 已约好下次双人进屋去星灯游戏厅，机台由她们商量决定。';
     desktopBtn.hidden = !(state.desktopOpen || state.pendingRestore || (mode === 'standalone' && state.desktopAvailable));
     desktopBtn.textContent = state.desktopOpen ? '关闭桌面地狱门' : state.pendingRestore ? '恢复原生桌宠' : '开启桌面地狱门';
     recallBtn.hidden = !state.stowed || mode !== 'standalone';
@@ -255,6 +266,24 @@ export function mount(ctx) {
   openBtn.addEventListener('click', () => openRoom(true), { signal });
   wideBtn.addEventListener('click', () => openRoom(true, true), { signal });
   browserBtn.addEventListener('click', () => openRoom(false), { signal });
+
+  arcadeBtn.addEventListener('click', async () => {
+    if (busy || signal?.aborted) return;
+    setBusy(true);
+    try {
+      const state=await ctx.invoke('arcadeInvite',[!lastState?.arcadeInvite]);
+      if (signal?.aborted) return;
+      if (!state?.ok) throw Error(state?.reason || '游戏厅邀约未能保存。');
+      render(state);
+      feedback.textContent=state.arcadeInvite
+        ? '下次两只一起进屋就会相约游戏厅。只约这一次，重启后清除。'
+        : '已取消，下次照常自由商量。';
+    } catch (err) {
+      if (!signal?.aborted) feedback.textContent=err.message;
+    } finally {
+      if (!signal?.aborted) setBusy(false);
+    }
+  }, { signal });
 
   leaveBtn.addEventListener('click', async () => {
     if (busy || signal?.aborted) return;

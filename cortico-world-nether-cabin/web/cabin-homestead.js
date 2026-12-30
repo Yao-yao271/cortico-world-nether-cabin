@@ -4,6 +4,7 @@ import { findHomestead, siteProblem, buildPiece, discardBuild, finishBuild, hous
 import { PLACES, planOf, planLabel } from './cabin-council.js';
 import { isSolid } from './cabin-blocks.js';
 import { cabinClock } from './cabin-clock.js';
+import { deposit } from './cabin-packs.js';
 
 const tools = {
   axe:  {wood:2,stone:1,label:'石斧'},
@@ -47,6 +48,7 @@ function patches(ctx,left,actors) {
     for (const distance of [6,5,4,3]) {
       const col=left+3+distance*dir, stand=col-dir;
       if (!f.inside(col,2) || f.colToX(col)+f.cellSize*.5>f.width-f.portalRightReserve) continue;
+      if (f.buildLeftPx && f.colToX(col)-f.cellSize*.5<f.buildLeftPx) continue;
       if ([0,1,2].some(r=>f.at(col,r) || f.at(col,r,'bg')) || f.at(stand,0) || isSolid(f.at(stand,1))) continue;
       if (ctx.canReach(role,stand,0)) { result[kind]={col,row:0,stand};break; }
     }
@@ -59,9 +61,10 @@ function patches(ctx,left,actors) {
 function worksite(ctx,actors,travel) {
   const f=ctx.field;
   const centers=Array.from({length:f.cols},(_,i)=>i).sort((a,b)=>
-    Math.abs(f.colToX(a)-f.width/2)-Math.abs(f.colToX(b)-f.width/2));
+    Math.abs(f.colToX(a)-(f.viewWidth||f.width)/2)-Math.abs(f.colToX(b)-(f.viewWidth||f.width)/2));
   for (const center of centers) {
     if (center<1 || !f.inside(center+1,1) ||
+        (f.buildLeftPx && f.colToX(center-1)-f.cellSize*.5<f.buildLeftPx) ||
         f.colToX(center+1)+f.cellSize*.5>f.width-f.portalRightReserve ||
         [center-1,center,center+1].some(c=>f.at(c,0) || isSolid(f.at(c,1)))) continue;
     if (!ctx.canReach(actors[0],center-1,0) || !ctx.canReach(actors.at(-1),center+1,0)) continue;
@@ -127,6 +130,7 @@ export function createHomestead(ctx,saved={}) {
       if (job!==current) return;
       ctx.move(role,col,0,{
         run,
+        ...(field.viewWidth && {limit:3400}),
         onFail() { if (job.pending===pending && pending.has(role)) abort(job); },
         onArrive() {
           if (current!==job || job.pending!==pending || !pending.delete(role)) return;
@@ -156,6 +160,7 @@ export function createHomestead(ctx,saved={}) {
         ctx.gaze(r,{x:dir(kind),y:harvest ? -.4:.75});
       }
       if (harvest) {
+        for (const {kind} of batch) ctx.equip?.(workers[kind],kind==='wood'?'axe':'pick');
         for (let n=0;n<3;n++) {
           for (const {kind} of batch) view.swing(workers[kind],kind,dir(kind));
           yield 190;
@@ -187,7 +192,10 @@ export function createHomestead(ctx,saved={}) {
         ctx.nod(helper);
       }
       yield 365;
-      for (const {kind,count} of batch) stock[kind]+=count;
+      for (const {kind,count} of batch) {
+        stock[kind]+=count;
+        ctx.worked?.(workers[kind],harvest ? 24 : 12);
+      }
       sound('itemPop',point(workers[batch[0].kind]));
       status(job,task.type,'送回工作台',batch.map(t=>PLACES[job.place][t.kind]+' +'+t.count).join('　'));
       ctx.save(true);
@@ -208,6 +216,7 @@ export function createHomestead(ctx,saved={}) {
     stock.wood-=recipe.wood;
     stock.stone-=recipe.stone;
     stock[tool]=true;
+    ctx.equip?.(role,tool);
     job.view.craft(tool);
     sound('craftSuccess',point(role));
     face(role,'happy');
@@ -233,6 +242,12 @@ export function createHomestead(ctx,saved={}) {
       if (right && last>=0) batch.push({role:batch[0].role===left?right:left,step:pending.splice(last,1)[0]});
       const title=first.layer==='bg'?'拼好木墙与窗格':first.row<3?'竖起门柱':'铺设屋顶';
       status(job,'build',title,batch.map(b=>ctx.name(b.role)).join(' · '));
+      for (const {role,step} of batch) {
+        if (job.lastPiece?.[role]!==step.type) {
+          (job.lastPiece??={})[role]=step.type;
+          ctx.equip?.(role,step.type);
+        }
+      }
       for (const {role,step} of batch) {
         const target=field.blockCenter(step.type,step.col,step.row);
         turn(role,target.x);
@@ -422,7 +437,7 @@ export function createHomestead(ctx,saved={}) {
     advance(job);
     return 'started';
   }
-  function start(auto=false,preferred) {
+  function start(auto=false,preferred,{outing=false}={}) {
     if (current || ctx.blocked()) return '小伙伴正在忙。';
     const actors=[...ctx.roles()].sort((a,b)=>point(a).x-point(b).x);
     const site=findHomestead(field,actors,point,ctx.canReach);
@@ -432,8 +447,14 @@ export function createHomestead(ctx,saved={}) {
       !siteProblem(field,houseSteps(site.left,s.id)));
     if (!options.length) return siteProblem(field,houseSteps(site.left,savedPlan?.style));
     const mode=ctx.councilMode?.();
-    const shouldAsk=!savedPlan && actors.length===2 && ctx.consult && ['live','demo'].includes(mode);
-    const stocked=(shouldAsk ? options:[options[0]]).every(style=>nextJob(stock,style).type==='build');
+    const shouldAsk=!outing && !savedPlan && actors.length===2 && ctx.consult && ['live','demo'].includes(mode);
+    // An outing already has a decision. Resolve the site and supplies here,
+    // among buildable houses only. Keep that plan through pauses and reloads.
+    const choose=values=>values[Math.floor(Math.random()*values.length)];
+    const style=outing && !savedPlan ? choose(options):options[0];
+    const plan=savedPlan || (outing?{style:style.id,place:choose(Object.keys(PLACES)),
+      priority:stock.wood>=style.wood?'stone':stock.stone>=style.stone?'wood':'split'}:null);
+    const stocked=(shouldAsk ? options:[style]).every(option=>nextJob(stock,option).type==='build');
     const spots=stocked ? null:patches(ctx,site.left,actors);
     if (!stocked && !spots) return '采集点有点远，先把路打通吧。';
     const center=site.left+3;
@@ -441,7 +462,7 @@ export function createHomestead(ctx,saved={}) {
     const job={...site,actors,workers,auto,spots,center,pieces:[],options};
     begin(job);
     if (shouldAsk) void discuss(job,mode);
-    else depart(job,savedPlan);
+    else depart(job,plan);
     return '';
   }
   return {
@@ -449,6 +470,7 @@ export function createHomestead(ctx,saved={}) {
     get paused(){ return stock.paused; },
     get complete(){ return stock.complete; },
     snapshot:()=>({...stock}),
+    deposit:person=>current ? null : deposit(person,stock),
     progress() {
       const style=HOUSE_STYLES.find(s=>s.id===stock.lastTrip?.style) || HOUSE_STYLES[0];
       const size=stock.complete ? style.wood+style.stone:0;

@@ -1,3 +1,4 @@
+import {enterRoom} from './enter-room.mjs';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
@@ -35,6 +36,7 @@ try {
     };
   });
   await page.goto(url);
+  await enterRoom(page);
   await page.locator('[data-block-type=bed]').waitFor();
   await button('autoplay').click();
   await page.keyboard.press('g');

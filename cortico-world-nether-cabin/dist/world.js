@@ -60,8 +60,8 @@ export function netherCabinConfigGroup() {
           description: '填伙伴的 Coopanion 控制台端口。两端都开启新版木屋后，独立桌面双宠模式会暂时隐藏双方原窗，关门自动归还。模型商量须两端互填。',
         },
         [`${prefix}.councilRole`]: {
-          type: 'string', title: '双宠共享木屋与建家商量', enum: ['off','chat-host','chat-guest','host','guest'], 'x-hot': false,
-          description: 'off 各管本机。两端互填控制台端口后，选 chat-host 和 chat-guest 即可在两边聊天查看同一木屋和派工。选 host 和 guest 还会在自主建家时邀请各自主会话商量，留下记录并可能计费，每次最多三轮。',
+          type: 'string', title: '双宠共享木屋与活动商量', enum: ['off','chat-host','chat-guest','host','guest'], 'x-hot': false,
+          description: 'off 各管本机。两端互填控制台端口后，选 chat-host 和 chat-guest 即可在两边聊天查看同一木屋和派工。选 host 和 guest，双宠自主玩耍时每次来访会邀请各自主会话商量活动。手动建家也可单独商量。每次最多三轮，会留记录并可能计费。',
         },
         [`${prefix}.fullscreenOnVisit`]: {
           type:'boolean', title:'舞台穿门直达全屏木屋', 'x-hot':true,
@@ -141,6 +141,9 @@ export class NetherCabinWorld {
       cfg: opts.cfg || {},
       demoCouncil: opts.demoCouncil===true,
       dataDir: opts.dataDir || '',
+      // The desktop game supplies storage only. It has no parent Coo config,
+      // partner port, chat service or desktop ownership to discover.
+      localSaveDir: opts.localSaveDir && !opts.dataDir ? path.resolve(opts.localSaveDir) : null,
       botName: opts.botName || '',
       persist: typeof opts.persist === 'function' ? opts.persist : null,
       restart: typeof opts.restart === 'function' ? opts.restart : null,
@@ -191,6 +194,10 @@ export class NetherCabinWorld {
         council:this.council,
         port: this.resolvePort(),
         dataDir: this.opts.dataDir || null,
+        ...(this.opts.localSaveDir && {
+          localGame:true, cabinFile:path.join(this.opts.localSaveDir,'windbell.json'),
+          artDir:path.join(this.opts.localSaveDir,'art'),
+        }),
         getDefaultDuo: () => this.opts.cfg?.defaultDuo !== false,
         getHostName: () => this.resolveHostName(),
         getGuestName: () => this.resolveGuestName(),
@@ -244,6 +251,10 @@ export class NetherCabinWorld {
       visitors: this.active ? (this.server?.party?.guest || this.desktop.pair.offer?.accepted ? 2 : 1) : 0,
       councilRole: this.council.role,
       sharedChatOnly: this.council.chatOnly,
+      arcadeInvite: !!this.server?.arcadeInvite,
+      canInviteArcade: !!this.server?.canInviteArcade(),
+      // No dialogue or invitation identifiers are exposed to the panel.
+      lastBallot: this.council.turn.lastSource ?? null,
       fullscreenAvailable: this.council.role !== 'guest' && this.fullscreen.available,
       fullscreenOpen: !!this.fullscreen.session,
       fullscreenOnVisit: this.opts.cfg.fullscreenOnVisit === true,
@@ -305,7 +316,7 @@ export class NetherCabinWorld {
   }
 
   async attachWindow(visit) {
-    // A fast renderer can attach during the app launcher's 700 ms startup check.
+    // A fast renderer can attach during the app launcher's startup check.
     if (this.launching && !this.appWindow) await this.launching;
     if (this.receipt || this.desktop.open || this.link.mode !== 'standalone' || !this.link.native ||
         (this.fullscreen.session?.visit !== visit && this.appWindow?.visit !== visit)) return;
@@ -371,14 +382,24 @@ export class NetherCabinWorld {
       let origin;
       try { origin = consoleOrigin(this.opts.dataDir, this.opts.cfg.consolePort); } catch { /* offline */ }
       let party;
+      const started=performance.now();
       try { party = await stageVisitors(origin, request); }
       catch (err) { return { ok: false, reason: err.message }; }
       if (origin && !party && this.link.mode === 'linked') return { ok: false, reason: '舞台来访已失效。' };
+      const matched = party?.visitNonce === request.visitNonce;
+      // Duo Stage 0.6.x sends the drop to its figure frame and calls enter in
+      // the same turn. A loopback reply can beat the next pose, so the stage
+      // still sees "drag" and recalls both visitors. Its v1 handoff has no
+      // pose acknowledgement. Count the visitor lookup toward this short grace
+      // period and keep the normal receipt checks after it.
+      if (matched && request.stageRoom === 1 && !this.opening) {
+        const remaining = 90 - (performance.now() - started);
+        if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+      }
       if (server !== this.server || server.visit !== visit) return { ok: false, reason: '木屋访问已变更。' };
       if (this.receipt) return { ok: false, reason: '本轮串门尚未结束。' };
       // The companion controller can finish booting after this World. A
       // matched party is stronger evidence than the cached start-up mode.
-      const matched = party?.visitNonce === request.visitNonce;
       this.receipt = { origin, nonce: request.visitNonce, hostVisit: matched && !request.party,
         embedded: !!this.link.embedded || (matched && request.stageRoom === 1) };
       this.active = true;
@@ -508,6 +529,14 @@ export class NetherCabinWorld {
     return chatTools(this,NETHER_CABIN.describe.tools);
   }
 
+  outputTap() {
+    // The host takes a snapshot of taps before delivering a batch. A new
+    // invitation can arrive between rounds of that same batch.
+    if (this.running && this.council.role!=='off' && !this.council.chatOnly) {
+      return this.council.turn.outputTap();
+    }
+  }
+
   onEventsSettled(events, status) {
     this.council.turn.settled(events,status);
   }
@@ -557,6 +586,17 @@ export class NetherCabinWorld {
           return ['status','refresh'].includes(method) ? this.status():{ok:false,reason:'请从主位打开木屋。'};
         }
         if (method === 'status') return this.status();
+        if (method === 'arcadeInvite') {
+          if (!this.server || !Array.isArray(args) || args.length!==1 || typeof args[0]!=='boolean' ||
+              this.council.role!=='host' || this.council.chatOnly) {
+            return {ok:false,reason:'请在开启双宠商量的主位预约。'};
+          }
+          if (args[0] && !this.server.canInviteArcade()) {
+            return {ok:false,reason:'请先开启自主玩耍和客厅自主相约，离开木屋后再预约。'};
+          }
+          this.server.arcadeInvite=args[0];
+          return this.status();
+        }
         if (method === 'enter') return this.enter(args?.[0]);
         if (method === 'leave') return this.fullscreen.recall(args?.[0]);
         if (method === 'refresh') {

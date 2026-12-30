@@ -1,3 +1,4 @@
+import {enterRoom,changeParty} from './enter-room.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -32,6 +33,7 @@ try {
   const point = pet => pet.evaluate(node => ({left:parseFloat(node.style.left), top:parseFloat(node.style.top)}));
   const click = selector => page.locator(selector).click();
   await page.goto(url);
+  await enterRoom(page);
   await page.locator('.cabin-block').first().waitFor();
   assert.ok(world.status().active);
   await capture('first-room');
@@ -39,10 +41,8 @@ try {
   assert.equal(await page.locator('.cabin-art-slot').count(), 12);
   await click('#btn-art-close');
   await click('#btn-sound');
-  await click('#btn-toggle-duo');
-  assert.ok(await guest.isHidden());
-  await click('#btn-toggle-duo');
-  assert.ok(await guest.isVisible());
+  await changeParty(page,false);
+  await changeParty(page,true);
   await page.keyboard.press('Escape');
   await overlay.waitFor();
   assert.equal(world.status().active, false);
@@ -94,7 +94,7 @@ try {
   assert.equal(await page.locator('.cabin-pet[data-pose=sleep]').count(), 2);
   await page.mouse.move(box.x/2,box.y/2);
   await capture('shared-bed',clip);
-  await click('#btn-toggle-duo');
+  await changeParty(page,false);
   assert.equal(await quilt.getAttribute('data-shared'), 'false');
   const sleeping = await host.boundingBox();
   await page.mouse.click(sleeping.x+sleeping.width/2,sleeping.y+sleeping.height/2);

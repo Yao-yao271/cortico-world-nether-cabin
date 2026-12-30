@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import {enterRoom} from './enter-room.mjs';
 import assert from 'node:assert/strict';
 import { startPreviewPair } from '../scripts/preview-pair.mjs';
 import fs from 'node:fs';
@@ -8,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { resolveDuoStageDir } from '../scripts/duo-stage.mjs';
 import cabin from '../cortico-world-nether-cabin/dist/world.js';
+import {newTrail} from '../cortico-world-nether-cabin/web/cabin-packs.js';
 
 const stageDir = resolveDuoStageDir();
 const inStage = !!stageDir && fs.existsSync(path.join(stageDir, 'web', 'cabin-view.js'));
@@ -53,7 +55,7 @@ for (const pollInside of [true, false]) {
     async (context) => {
       const { world, stage, opened } = await pair(context);
       const visit = await stage.visitTwilightWorld({ worldId: world.id, role: 'both' });
-      assert.equal(visit.ok, true);
+      assert.equal(visit.ok, true, visit.reason);
       assert.deepEqual(visit.roles, ['host']);
       assert.deepEqual(opened, inStage ? [] : [['host', world.status().openUrl]]);
       assert.equal(world.status().active, true);
@@ -142,6 +144,16 @@ async function preview(context, world) {
   page.setDefaultTimeout(9000);
   const errors = [];
   page.on('pageerror', (err) => errors.push(err.name));
+  await page.addInitScript(()=>{
+    // The iframe viewport and its logical drawing bounds must agree. A
+    // minimum of 224 alone misses a native rig clipped just below its head.
+    addEventListener('message',event=>{
+      if(event.source===parent && event.data?.t==='init'){
+        const {W,H}=event.data.bounds;
+        window.cabinDrawingSize={W,H};
+      }
+    });
+  });
   page.on('response', (response) => {
     if (response.status() >= 400) errors.push(new URL(response.url()).pathname + ' ' + response.status());
   });
@@ -151,10 +163,14 @@ async function preview(context, world) {
     fs.writeFileSync(new URL(name + '.png', checks), await page.screenshot({ clip, scale: clip ? 'device' : 'css' }));
   };
   await page.goto(world.status().openUrl);
+  await enterRoom(page);
   await page.locator('.cabin-block').first().waitFor();
   await page.waitForFunction(() => !document.querySelector('.cabin-pet[data-art=loading]'));
   for (const frame of page.frames().slice(1)) {
-    assert.ok(await frame.evaluate(() => innerWidth >= 224 && innerHeight >= 224), 'clipped figure on high-DPI display');
+    assert.ok(await frame.evaluate(() => {
+      const {W,H}=window.cabinDrawingSize || {W:224,H:224};
+      return innerWidth>=W-1 && innerHeight>=H-1;
+    }), 'clipped figure on high-DPI display');
   }
   assert.deepEqual(errors, []);
   return { page, capture, errors };
@@ -238,6 +254,107 @@ test(
   },
 );
 
+// A stride already moves the outer pet. Applying a late sandbox coordinate to
+// its iframe caused intermittent 200+ px jumps, even with a smooth outer path.
+async function observeFrames(page) {
+  return page.evaluateHandle(()=>{
+    const frames=[...document.querySelectorAll('.cabin-figure iframe')];
+    let max=0;
+    const sample=()=>{
+      for(const f of frames) max=Math.max(max,Math.abs(parseFloat(f.style.translate)||0));
+    };
+    const observer=new MutationObserver(sample);
+    for (const f of frames) observer.observe(f,{attributes:true,attributeFilter:['style']});
+    sample();
+    return ()=>{sample();observer.disconnect();return {max,count:frames.length};};
+  });
+}
+async function checkFrames(handle) {
+  const {max,count}=await handle.evaluate(stop=>stop());
+  await handle.dispose();
+  assert.equal(count,2);
+  assert.ok(max<12,'unexpected double displacement of '+max+' px');
+}
+
+async function setWalkingTargets(world) {
+  const seed = await fetch(new URL('/api/cabin-state', world.status().openUrl), {
+    method:'POST', headers:{authorization:'Bearer ' + world.server.authToken},
+    body:JSON.stringify({op:'saveLayout', prefs:{autoBuild:false}, layout:{
+      cols:30, blocks:[2,28].map(col => ({type:'cushion', col, row:0, layer:'fg', state:{}})),
+    }}),
+  });
+  assert.equal(seed.status,200);
+}
+
+// Inspect only presented frames. The SVG pack exposes articulated legs. The
+// cape is a WebGL rig, so sample the width of the lowest four rows of boots.
+function watchStride() {
+  let starts=0, stops=0, visible=0, anchor;
+  const ankles=[], soles=[];
+  const canvas=document.querySelector('canvas');
+  const copy=document.createElement('canvas');
+  copy.width=copy.height=128;
+  const ctx=canvas && copy.getContext('2d',{willReadFrequently:true});
+  function read(event) {
+    if(event.source!==parent)return;
+    const m=event.data;
+    if(m?.t==='walk')starts++;
+    if(m?.t==='stop-walk')stops++;
+    if(!starts || stops || m?.t!=='tick' || !m.draw)return;
+    const group=document.querySelector('svg.kit>g');
+    const x=group?.transform.baseVal.getItem(0).matrix.e;
+    anchor??=x;
+    if(Math.abs(x-anchor)>.5)anchor=Infinity;
+    visible++;
+    const legs=document.querySelectorAll('[data-part^="leg-"]');
+    if(legs.length===2) {
+      const [a,b]=Array.from(legs,leg=>leg.getScreenCTM());
+      ankles.push(a.b/a.a-b.b/b.a);
+    }
+    if(ctx && visible%3===1) {
+      ctx.clearRect(0,0,128,128);
+      ctx.drawImage(canvas,0,0,128,128);
+      const data=ctx.getImageData(32,96,64,32).data;
+      let left=64,right=-1,rows=0;
+      for(let y=31;y>=0 && rows<4;y--){
+        let filled=false;
+        for(let x=0;x<64;x++)if(data[(64*y+x)*4+3]>=128){
+          left=Math.min(left,x);right=Math.max(right,x);filled=true;
+        }
+        if(filled)rows++;
+      }
+      if(rows===4)soles.push(right-left);
+    }
+  }
+  addEventListener('message',read);
+  return ()=>{removeEventListener('message',read);return {starts,stops,visible,anchor,ankles,soles};};
+}
+
+test('Edge: the two dressed visitors hold a continuous stride with visible leg and boot travel', {
+  skip: linkedSkip || !process.env.DUO_UI_LIB || !process.env.COOPANION_DESKTOP_PET_WEB,
+}, async context => {
+  const {world,stage}=await pair(context,true);
+  await stage.visitTwilightWorld({worldId:world.id,role:'both'});
+  await setWalkingTargets(world);
+  const {page,errors}=await preview(context,world);
+  assert.equal(await page.locator('.cabin-pet[data-art=linked]').count(),2);
+  const probes=await Promise.all(['kitten','whale'].map(id=>
+    page.frames().find(f=>new URL(f.url()).searchParams.get('pack')===id).evaluateHandle(watchStride)));
+  const cushions=page.locator('[data-block-type=cushion]');
+  await cushions.first().click();
+  await cushions.last().click();
+  await page.locator('.cabin-pet[data-pose=sit]').nth(1).waitFor({timeout:14000});
+  const [a,b]=await Promise.all(probes.map(p=>p.evaluate(read=>read())));
+  for(const trip of [a,b]) {
+    assert.equal(trip.starts,1,'do not reset acceleration between steps');
+    assert.equal(trip.stops,1);
+    assert.ok(trip.visible>12 && Number.isFinite(trip.anchor),'feet moved without a second translation');
+  }
+  assert.ok(Math.min(...a.ankles)<-.5 && Math.max(...a.ankles)>.5,'both legs must swing past the hip');
+  assert.ok(Math.max(...b.soles)-Math.min(...b.soles)>16,'cape boots must separate and cross');
+  assert.deepEqual(errors,[]);
+});
+
 test('Edge: changed visitors alternate their feet, stop on seats and interrupt a run on drag', {
   skip: linkedSkip || !process.env.DUO_UI_LIB || !process.env.COOPANION_DESKTOP_PET_WEB,
 }, async context => {
@@ -252,17 +369,12 @@ test('Edge: changed visitors alternate their feet, stop on seats and interrupt a
     Object.assign(stage.slots[role], {figure, scheme:'original', skin:{figure}});
   }
   await visit();
-  const seed = await fetch(new URL('/api/cabin-state', world.status().openUrl), {
-    method:'POST', headers:{authorization:'Bearer ' + world.server.authToken},
-    body:JSON.stringify({op:'saveLayout', prefs:{autoBuild:false}, layout:{
-      cols:30, blocks:[2,28].map(col => ({type:'cushion', col, row:0, layer:'fg', state:{}})),
-    }}),
-  });
-  assert.equal(seed.status,200);
+  await setWalkingTargets(world);
   const {page, errors} = await preview(context,world);
   const rig = id => page.frames().find(f => new URL(f.url()).searchParams.get('pack') === id);
   const coo = rig('coo'), kitten = rig('kitten');
   assert.ok(coo && kitten);
+  const measure=await observeFrames(page);
   const cushions = page.locator('[data-block-type=cushion]');
   await cushions.first().click();
   await cushions.last().click();
@@ -284,6 +396,7 @@ test('Edge: changed visitors alternate their feet, stop on seats and interrupt a
   }
   await page.locator('.cabin-pet[data-pose=sit]').nth(1).waitFor();
   await page.waitForFunction(() => !document.querySelector('.cabin-figure.stepping'));
+  await checkFrames(measure);
   await page.locator('#btn-company').click();
   await page.locator('[data-action=company-meet]').click();
   const runner = page.locator('.cabin-pet[data-role=guest]');
@@ -360,6 +473,110 @@ test('a solo guest visit uses the guest figure in the first position without a d
     await stage.recallTwilightRole({role:'guest'});
   });
 
+test('Edge: recalling a pair mid-rescue leaves both in the original stage, without late repairs',
+  {skip:autoSkip || !inStage || !process.env.DUO_UI_LIB}, async context=>{
+    const {stage,world,providerWorld,opened}=await pair(context,'auto');
+    stage.updatePrefs({global:{twilight:{visible:true,awayHide:false,autoSense:false,openPage:true}}});
+    const {chromium}=createRequire(import.meta.url)(process.env.DUO_UI_LIB);
+    const browser=await chromium.launch({channel:'msedge',headless:true});
+    context.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:1280,height:720},locale:'zh-CN'});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.name));
+    const trail=()=>world.server.cabin.prefs.trail;
+    const s=newTrail();
+    s.scene='mine';s.zone=2;s.mine.depth=1;s.mine.hits=[1,2,2,0,0,0,0,0,0];
+    s.host.bag.wood=s.guest.bag.wood=2;
+    world.server.cabin.prefs.trail=s;
+    await page.addInitScript(()=>{if(location.pathname==='/stage-room')Math.random=()=>.001;});
+    await page.goto(providerWorld.stageUrl());
+    await until(()=>stage.stageConnected,8000);
+    await stage.stepTwilightWatcher();
+    const door=page.locator('#nether-portal:enabled:not(.awaiting):not(.entering):not(.returning)');
+    const iframe=page.locator('iframe#duo-cabin-room');
+    const room=page.frameLocator('iframe#duo-cabin-room');
+    const enter=async()=>{
+      await door.click();
+      await page.locator('#nether-portal.awaiting:enabled').click();
+      await page.locator('.duo-cabin-surface.ready').waitFor();
+      await room.locator('#stage-root[data-scene=mine]').waitFor();
+      assert.equal(await iframe.count(),1);
+      assert.equal(stage.twilightVisits.size,2);
+    };
+    await enter();
+    await room.locator('.mine-line').waitFor();
+    assert.equal(await room.locator('.cabin-pet:visible').count(),2);
+    await until(()=>world.server.chatStatus()?.trail?.cooperation==='rescue');
+    assert.equal(trail().team.incident.repaired,false);
+    await stage.recallTwilightRole({role:'host'});
+    await iframe.waitFor({state:'detached'});
+    await until(()=>!world.active && !stage.twilightVisits.size);
+    await door.waitFor();
+    assert.equal(stage.twilightAway.host,null);
+    assert.equal(stage.twilightAway.guest,null);
+    await enter();
+    await room.locator('[data-trail=auto][aria-pressed=true]').click();
+    await until(()=>!world.server.cabin.prefs.autoBuild);
+    assert.equal(await room.locator('.mine-line,.mine-shaft,.cabin-pet.airborne').count(),0);
+    assert.equal(trail().team.rescues,0);
+    assert.equal(trail().host.bag.wood+trail().guest.bag.wood,4);
+    await room.locator('.cabin-return-portal').click();
+    await iframe.waitFor({state:'detached'});
+    await until(()=>!stage.twilightVisits.size);
+    assert.deepEqual(opened,[]);
+    assert.deepEqual(errors,[]);
+  });
+
+test('Edge: original stage window recalls both visitors during the arcade camera move',
+  {skip:autoSkip || !inStage || !process.env.DUO_UI_LIB}, async context=>{
+    const {stage,world,providerWorld,opened}=await pair(context,'auto');
+    stage.updatePrefs({global:{twilight:{visible:true,awayHide:false,autoSense:false,openPage:true}}});
+    Object.assign(world.server.cabin.prefs,{autoBuild:false,trail:{...newTrail(),scene:'cabin'}});
+    const {chromium}=createRequire(import.meta.url)(process.env.DUO_UI_LIB);
+    const browser=await chromium.launch({channel:'msedge',headless:true});
+    context.after(()=>browser.close());
+    const page=await browser.newPage({viewport:{width:1280,height:720},locale:'zh-CN'});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.name));
+    await page.goto(providerWorld.stageUrl());
+    await until(()=>stage.stageConnected,8000);
+    await stage.stepTwilightWatcher();
+    const door=page.locator('#nether-portal:enabled:not(.awaiting):not(.entering):not(.returning)');
+    const frame=page.locator('iframe#duo-cabin-room');
+    const room=page.frameLocator('iframe#duo-cabin-room');
+    const enter=async()=>{
+      await door.click();
+      await page.locator('#nether-portal.awaiting:enabled').click();
+      await page.locator('.duo-cabin-surface.ready').waitFor();
+      await room.locator('#stage-root[data-scene=cabin]').waitFor();
+      await room.locator('.cabin-pet:visible').nth(1).waitFor();
+      assert.equal(await frame.count(),1);
+      assert.equal(stage.twilightVisits.size,2);
+    };
+    await enter();
+    await room.locator('[data-action=parlor]').click();
+    await room.locator('[data-action=lounge-hall]').click();
+    await room.locator('.cabin-hall[data-phase=browse]').waitFor();
+    assert.equal(await room.locator('.cabin-pet:visible').count(),2);
+    assert.deepEqual(opened,[]);
+    await room.locator('[data-action=hall-play]').click();
+    await room.locator('.cabin-hall[data-phase=zoom]').waitFor();
+    assert.equal(await frame.count(),1);
+    await stage.recallTwilightRole({role:'host'});
+    await frame.waitFor({state:'detached'});
+    await until(()=>!world.active && !stage.twilightVisits.size);
+    assert.equal(stage.twilightAway.host,null);
+    assert.equal(stage.twilightAway.guest,null);
+    await enter();
+    assert.equal(await room.locator('.cabin-hall,.cabin-arcade,.hall-kiosk,.cabin-pet[style*="--arc-"]').count(),0);
+    assert.equal(world.server.cabin.prefs.parlor?.arcade,undefined);
+    await room.locator('.cabin-return-portal').click();
+    await frame.waitFor({state:'detached'});
+    await until(()=>!stage.twilightVisits.size);
+    assert.deepEqual(opened,[]);
+    assert.deepEqual(errors,[]);
+  });
+
 test('Edge: actual stage door, shared visit, room return, Twilight-only stow and live disable',
   {skip:autoSkip || !process.env.DUO_UI_LIB}, async context => {
     const {stage,world,providerWorld,enabled,opened} = await pair(context,'auto');
@@ -410,10 +627,61 @@ test('Edge: actual stage door, shared visit, room return, Twilight-only stow and
     assert.deepEqual(errors,[]);
     assert.equal((await meta(world)).source,'duo-stage');
     assert.equal(stage.twilightVisits.size,2);
+    if (inStage) {
+      const trail=()=>world.server.cabin.prefs.trail;
+      await room.locator('#stage-root[data-scene=plain]').waitFor();
+      if (world.server.cabin.prefs.autoBuild!==false) {
+        await room.locator('.trip-menu [data-trail=auto]').click();
+        await until(()=>world.server.cabin.prefs.autoBuild===false);
+      }
+      const walkTo=async zone=>{
+        await room.locator('[data-trail=go-'+zone+']').click();
+        await until(()=>trail()?.zone===zone,9000);
+        await room.locator('.cabin-pet:is(.walking,.running)').first().waitFor({state:'hidden'});
+      };
+      await walkTo(1);
+      await room.locator('[data-farm=sow-carrot]').click();
+      await room.locator('[data-farm=water-carrot]').waitFor();
+      await walkTo(2);
+      await room.locator('[data-horizon=mine]').click();
+      await room.locator('#stage-root[data-scene=mine]:not(.trip-transition)').waitFor();
+      await room.locator('[data-mine=vein-0-0]').click();
+      await until(()=>trail()?.host.bag.stone===2,8000);
+      assert.equal(await frame.count(),1);
+      assert.equal(stage.twilightVisits.size,2);
+      assert.deepEqual(opened,[]);
+      fs.writeFileSync(new URL('mine-original-window.png',checks),await page.screenshot());
+      await room.locator('[data-mine=exit]').click();
+      await room.locator('#stage-root[data-scene=plain]:not(.trip-transition)').waitFor();
+      await walkTo(0);
+    }
+    await enterRoom(room);
     await room.locator('.cabin-block').first().waitFor();
     await page.waitForTimeout(1300);
     assert.equal(world.status().active,true);
     if (inStage) {
+      await room.locator('[data-action=parlor]').click();
+      await room.locator('[data-action=lounge-volley]').click();
+      await room.locator('.cabin-arcade[data-kind=volley][data-phase=play]').waitFor();
+      assert.equal(await frame.count(),1);
+      assert.equal(stage.twilightVisits.size,2);
+      assert.deepEqual(opened,[]);
+      fs.writeFileSync(new URL('arcade-original-window.png',checks),await page.screenshot());
+      await page.keyboard.press('Escape');
+      await room.locator('.cabin-arcade').waitFor({state:'detached'});
+      await room.locator('.cabin-hall').waitFor({state:'detached'});
+      assert.equal(await frame.count(),1);
+      assert.equal(world.server.cabin.prefs.parlor?.arcade,undefined);
+        await room.locator('[data-action=parlor]').click();
+        await room.locator('[data-action=lounge-paint]').click();
+        await room.locator('.cabin-arcade[data-kind=paint][data-phase=play]').waitFor();
+        assert.equal(await frame.count(),1);
+        assert.equal(stage.twilightVisits.size,2);
+        assert.deepEqual(opened,[]);
+        await page.keyboard.press('Escape');
+        await room.locator('.cabin-arcade').waitFor({state:'detached'});
+        await room.locator('.cabin-hall').waitFor({state:'detached'});
+        assert.equal(world.server.cabin.prefs.parlor?.arcade,undefined);
       await room.locator('[data-action=parlor]').click();
       await room.locator('[data-action=lounge-gomoku]').click();
       await room.locator('.cabin-parlor-live[data-ply="2"]').waitFor();
@@ -441,19 +709,24 @@ test('Edge: actual stage door, shared visit, room return, Twilight-only stow and
     await page.mouse.up();
     assert.ok(Math.abs((await door.boundingBox()).x+40-movedX)<3);
     assert.equal(world.status().active,false);
-    if (inStage) await until(()=>Math.abs(1280*stage.poses.host.x-(doorBox.x+40))<130);
-    await page.mouse.move(1280*stage.poses.host.x,636);
-    await page.mouse.down();
-    await page.mouse.move(movedX,doorBox.y+50,{steps:16});
-    await page.locator('#nether-portal.near').waitFor();
-    await page.mouse.up();
-    if (inStage) await waiting.waitFor();
-    else await until(()=>opened.length===2 || errors.length,15000);
-    assert.equal(stage.twilightVisits.size,2);
-    await page.waitForFunction(()=>!document.getElementById('nether-portal')?.disabled);
-    await door.click({button:inStage?'right':'left'});
-    await until(()=>!world.status().active && !stage.twilightVisits.size);
-    await ready.waitFor();
+    // No delay between a drop and the visit, or between recall and the next
+    // drag. The figure lives in another frame and its pose may arrive late.
+    for (let pass=0;pass<(inStage?3:1);pass++) {
+      const from=pass?movedX:doorBox.x+40;
+      if (inStage) await until(()=>Math.abs(1280*stage.poses.host.x-from)<130);
+      await page.mouse.move(1280*stage.poses.host.x,636);
+      await page.mouse.down();
+      await page.mouse.move(movedX,doorBox.y+50,{steps:16});
+      await page.locator('#nether-portal.near').waitFor();
+      await page.mouse.up();
+      if (inStage) await waiting.waitFor();
+      else await until(()=>opened.length===2 || errors.length,15000);
+      assert.equal(stage.twilightVisits.size,2);
+      await page.waitForFunction(()=>!document.getElementById('nether-portal')?.disabled);
+      await door.click({button:inStage?'right':'left'});
+      await until(()=>!world.status().active && !stage.twilightVisits.size);
+      await ready.waitFor();
+    }
     if (inStage) assert.deepEqual(opened,[]);
     await page.locator('.twilight-portal').click();
     await page.locator('.twilight-picker').getByText('一键收容').click();
@@ -516,6 +789,7 @@ test('Edge: stage mini figures travel without any native kit and expire on retur
   const {page,capture,errors}=await preview(context,world);
   assert.equal(await page.locator('.cabin-pet[data-art=linked]').count(),2);
   assert.equal(await page.locator('iframe').count(),2);
+  const measure=await observeFrames(page);
   const target = room.pets.host.art.frame;
   const frame = await fetch(target);
   assert.equal(frame.status,200);
@@ -530,6 +804,7 @@ test('Edge: stage mini figures travel without any native kit and expire on retur
   await page.getByText('靠近一点点。').waitFor();
   await page.waitForFunction(() => !document.querySelector('.cabin-figure.stepping'));
   await capture('stage-mini');
+  await checkFrames(measure);
   await page.keyboard.press('Escape');
   await page.locator('#cabin-leave-overlay').waitFor();
   await until(()=>!stage.twilightVisits.size);

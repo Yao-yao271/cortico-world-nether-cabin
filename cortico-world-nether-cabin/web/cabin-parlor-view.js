@@ -1,4 +1,5 @@
-import { PARLOR, isBoard } from './cabin-parlor-data.js';
+import { PARLOR, isArcade, needsPair, arcadeText, BERRY_GOAL, BRIDGE_GOAL, VOLLEY_GOAL,
+  FISH_GOAL, CAKE_GOAL, SNOW_GOAL } from './cabin-parlor-data.js';
 import { chipPosition, parlorArt } from './cabin-parlor-art.js';
 
 const channels=['落日归帆','萤火森林','雪夜列车'];
@@ -7,11 +8,24 @@ const invitations={gomoku:'来下五子棋？我执黑，先走。',four:'比一
   tv:'留个位置，我们看会儿电视吧。',record:'有张唱片想和你一起听。'};
 
 export function parlorMenu({panel,el,button,name,duo,prefs}) {
+  const hall=button(panel,'','lounge-hall','星灯游戏厅 · J');
+  hall.disabled=!duo;
+  el(hall,'span','','★');
+  el(hall,'strong','','星灯游戏厅');
+  el(hall,'small','',duo?'进去逛逛　J ›':'等另一只进屋');
+  const legend=el(panel,'div','parlor-legend');
+  el(legend,'strong','','直达机台');
+  el(legend,'small','',duo?'她们会自己玩，你也可以接手':'等两位伙伴都进屋');
+  const games=el(panel,'div','parlor-choices parlor-games');
   const items=el(panel,'div','parlor-choices');
-  const note={gomoku:'连成五子就赢',four:'从上方投下棋子',tv:'三个像素小剧场',record:'木屋小曲《松针》'};
-  for (const [kind,title] of Object.entries(PARLOR)) {
-    const disabled=isBoard(kind) && !duo;
-    const btn=button(items,'','lounge-'+kind,title);
+  const note={gomoku:'连成五子就赢',four:'从上方投下棋子',tv:'三个像素小剧场',record:'木屋小曲《松针》',
+    snowball:'对战 · 命中 '+SNOW_GOAL+' 球',fishing:'合作 · 钓 '+FISH_GOAL+' 分',bakery:'合作 · 烤 '+CAKE_GOAL+' 份',paint:'对战 · 抢彩砖',
+    shuffle:prefs.arcade?'避开上一局':'随机开一局',
+    volley:'对战 · 抢到 '+VOLLEY_GOAL+' 分',bridge:'合作 · 亮 '+BRIDGE_GOAL+' 对灯',berries:'合作 · 接 '+BERRY_GOAL+' 分'};
+  for (const kind of ['snowball','fishing','bakery','paint','volley','bridge','berries','shuffle','gomoku','four','tv','record']) {
+    const title=kind==='shuffle'?'抽一张':PARLOR[kind];
+    const disabled=(needsPair(kind) || kind==='shuffle') && !duo;
+    const btn=button(isArcade(kind) || kind==='shuffle'?games:items,'','lounge-'+kind,title);
     btn.disabled=disabled;
     btn.dataset.kind=kind;
     el(btn,'span','parlor-sample').innerHTML=parlorArt(kind);
@@ -25,6 +39,10 @@ export function parlorMenu({panel,el,button,name,duo,prefs}) {
   el(results,'span','',name('host')+' '+host+' 胜　'+name('guest')+' '+guest+' 胜　'+draw+' 平');
   if (last) el(results,'small','','上一局 · '+PARLOR[last.kind]+'　'+last.ply+' 手'+
     (last.winner==='draw'?'握手言和':'，'+name(last.winner)+'获胜'));
+  if (prefs.arcade) {
+    const {rounds,last:game}=prefs.arcade;
+    el(results,'small','','小游戏 '+rounds+' 局 · 上次'+PARLOR[game.kind]+'　'+arcadeText(game));
+  }
   const footer=el(panel,'footer');
   const toggle=button(footer,prefs.auto?'自主相约 · 开':'自主相约 · 关','lounge-auto','允许两只在自主玩耍时相约到客厅');
   toggle.setAttribute('aria-pressed',String(prefs.auto));

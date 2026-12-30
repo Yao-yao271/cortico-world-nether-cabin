@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { readCabin, editCabin, CABIN_BYTES } from './cabin-state.js';
 import { visitorsMeta } from './cabin-visitors.js';
 import { CabinCommands } from './cabin-commands.js';
+import { isOuting, OUTINGS } from '../web/cabin-outings.js';
+import { ARCADE, isArcade } from '../web/cabin-parlor-data.js';
 import {
   CUSTOM_ART_SLOTS,
   CUSTOM_ART_LABELS,
@@ -148,11 +150,13 @@ export class CabinServer {
     this.actualPort = 0;
     this.active = false;
     this.visit = 0;
+    this.arcadeInvite = false;
+    this.arcadeVisit = null;
     this.commands = new CabinCommands();
     this.party = null;
     this.memoryArt = new Map();
     this.customArt = {};
-    this.cabin = readCabin(this.cabinFile);
+    this.cabin = readCabin(this.cabinFile,{strict:opts.localGame===true});
     this.loadCustomArtIndex();
   }
 
@@ -200,8 +204,19 @@ export class CabinServer {
     return typeof this.opts.isActive === 'function' ? Boolean(this.opts.isActive()) : this.active;
   }
 
+  canInviteArcade() {
+    const {council}=this.opts;
+    return !!this.server && !this.isActive() && !this.attached &&
+      council?.role==='host' && council.mode!=='off' &&
+      this.cabin.prefs.autoBuild!==false && this.cabin.prefs.parlor?.auto!==false;
+  }
+
   setActive(value, party = null) {
     this.planning?.abort();
+    // Only a real departure and new arrival open another invitation. A new
+    // renderer can change this.visit without creating a new trip.
+    this.outingAsked=false;
+    this.arcadeVisit=null;
     this.departedPage = value ? null : this.commands.page;
     this.commands.reset();
     this.visit++;
@@ -367,7 +382,8 @@ export class CabinServer {
     const view = fullscreen ? ' data-view="fullscreen" data-cabin-visit="' + fullscreen.visit + '"' :
       desktop ? ' data-view="desktop"' : room
       ? ' data-stage-room="' + encodeURIComponent(JSON.stringify(room)) + '"' : '';
-    const raw = fs.readFileSync(htmlPath, 'utf8').replace('<html lang="zh-CN">', '<html lang="zh-CN"' + view + '>');
+    const game=this.opts.localGame?' data-local-game="true"':'';
+    const raw = fs.readFileSync(htmlPath, 'utf8').replace('<html lang="zh-CN">', '<html lang="zh-CN"' + view + game + '>');
     const tokenTag = `<meta name="cabin-token" content="${fullscreen?.authToken ?? this.authToken}">`;
     const html = raw.includes('<!--CABIN_TOKEN_META-->')
       ? raw.replace('<!--CABIN_TOKEN_META-->', tokenTag)
@@ -485,7 +501,19 @@ export class CabinServer {
         let request;
         try { request=await readJsonBody(req,512); } catch { return json(res,400,{ok:false}); }
         if (!live() || this.planning || res.destroyed) return ended();
-        if (!Array.isArray(request?.styles) || request.styles.length>3) return json(res,400,{ok:false});
+        const outing=request?.topic==='outing';
+        if (outing) {
+          if (!Array.isArray(request.options) || !request.options.length || request.options.length>Object.keys(OUTINGS).length ||
+              new Set(request.options).size!==request.options.length ||
+              !request.options.every(isOuting) || Object.keys(request).length!==2) return json(res,400,{ok:false});
+          if (this.outingAsked || this.opts.council.mode==='off' || this.cabin.prefs.autoBuild===false ||
+              this.chatStatus()?.duo===false) return ended();
+          // A reservation may narrow the topic, never choose a cabinet on
+          // the pair's behalf. All seven machines must remain available.
+          if (this.arcadeVisit===this.visit && (this.cabin.prefs.parlor?.auto===false ||
+              request.options.length!==Object.keys(ARCADE).length || !request.options.every(isArcade))) return ended();
+          this.outingAsked=true;
+        } else if (request?.topic!==undefined || !Array.isArray(request?.styles) || request.styles.length>3) return json(res,400,{ok:false});
         const controller=this.planning=new AbortController();
         res.once('close',()=>controller.abort());
         res.writeHead(200,{'content-type':'application/x-ndjson; charset=utf-8','cache-control':'no-store'});
@@ -493,7 +521,7 @@ export class CabinServer {
           if (live() && !controller.signal.aborted) res.write(JSON.stringify(data)+'\n');
         };
         try {
-          const plan=await this.opts.council.confer(this,request.styles,reply=>send({reply}),controller.signal);
+          const plan=await this.opts.council.confer(this,outing?request:request.styles,reply=>send({reply}),controller.signal);
           send({plan});
         } catch { send({unavailable:true}); }
         finally {
@@ -569,7 +597,8 @@ export class CabinServer {
           if (stale() && (this.visit !== expectedVisit || !this.isActive())) return ended();
           if (this.opts.fullscreen?.() !== session || (wide && wide.attached)) return ended();
           // A newly attached tab supersedes its predecessor without republishing a stage visit.
-          if (this.attached) { this.planning?.abort(); this.commands.reset(); this.visit++; }
+          const arrival=!this.attached;
+          if (!arrival) { this.planning?.abort(); this.commands.reset(); this.visit++; }
           this.attached = true;
           const page = this.commands.attach();
           if (wide) {
@@ -577,8 +606,18 @@ export class CabinServer {
             clearTimeout(wide.timer);
           }
           await this.opts.onAttach?.(this.visit);
+          // Consume only after the first real two-seat attachment. Merely
+          // opening the door, a solo trip or a stale tab cannot use it up.
+          const arcade=arrival && this.arcadeInvite && (await this.visitorInfo()).defaultDuo &&
+            this.opts.council?.mode!=='off' && this.cabin.prefs.autoBuild!==false &&
+            this.cabin.prefs.parlor?.auto!==false;
           if (page !== this.commands.page || !this.isActive()) return ended();
-          return json(res, 200, { ok: true, active: this.isActive(), visit: this.visit, page, openUrl: this.openUrl() });
+          if (arcade) {
+            this.arcadeInvite=false;
+            this.arcadeVisit=this.visit;
+          }
+          return json(res, 200, { ok: true, active: this.isActive(), visit: this.visit, page, arrival,
+            ...(arcade && {arcadeInvite:true}), openUrl: this.openUrl() });
         } catch (err) {
           return json(res, 409, { ok: false, reason: err.message });
         }
@@ -668,6 +707,15 @@ export class CabinServer {
 
     if (p === '/cabin-fullscreen' && req.method === 'GET') {
       if (!wide || wide.attached || wide.closing || req.headers['sec-fetch-dest'] === 'iframe') {
+        if (req.headers['sec-fetch-dest'] === 'document') {
+          res.writeHead(403,{'content-type':'text/html; charset=utf-8','cache-control':'no-store',
+            'content-security-policy':"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"});
+          return res.end('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>木屋 · 窗口已失效</title>'+
+            '<style>body{background:#20243c;color:#ffedca;display:grid;place-items:center;height:90vh;font:16px system-ui}h1{color:#ffcb75}kbd{color:white}</style>'+
+            '<main><h1>这扇门已关闭</h1><p>按 <kbd>Alt + F4</kbd> 关闭此窗口。'+
+            (this.opts.localGame?'要继续玩，请重新启动风铃平原。':'要继续玩，请回到原窗口或从主位面板重新进入。')+
+            '</p></main></html>');
+        }
         return json(res,403,{ok:false,reason:'请从主位面板打开全屏木屋。'});
       }
       return this.serveAppHtml(res,false,null,wide);

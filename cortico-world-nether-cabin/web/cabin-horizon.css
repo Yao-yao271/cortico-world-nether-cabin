@@ -1,0 +1,44 @@
+.horizon-scene,.horizon-plane,.horizon-art,.horizon-plane canvas {
+  position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;
+}
+.horizon-scene { overflow:clip; }
+.horizon-plane canvas { display:block;image-rendering:pixelated; }
+.horizon-scene[data-night=true] :is(.horizon-sails,.horizon-wheel,.horizon-falls,.horizon-petal,.horizon-ripples) {
+  filter:brightness(.67) saturate(.82);
+}
+.horizon-scene .horizon-plane button.horizon-mine {
+  position:absolute;translate:-50% 0;min-height:0;padding:0;border:0;box-shadow:none;
+  background:transparent;border-radius:2px;pointer-events:auto;touch-action:manipulation;
+  cursor:pointer;outline-offset:3px;
+}
+.horizon-scene .horizon-plane button.horizon-mine:is(:hover,:focus-visible,.near) {
+  outline:2px solid #ffda7f;box-shadow:0 0 14px #ffb23b80;
+  background:linear-gradient(transparent,#ffc56742);
+}
+.horizon-scene .horizon-mine:is(:hover,:focus-visible,.near) .trip-caption {
+  background:#725033;color:#fff8cb;
+}
+#stage-root:is(.trip-working,.trip-editor,.trip-calling) .horizon-mine { pointer-events:none; }
+#stage-root:is(.trip-working,.trip-editor,.trip-calling) .horizon-mine .trip-caption { display:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .horizon-sails { animation:horizon-rotor 18s linear infinite; }
+  .horizon-wheel { animation:horizon-rotor 11s linear reverse infinite; }
+  .horizon-glint,.horizon-torch { animation:horizon-glow 1.84s ease-in-out infinite alternate; }
+  .horizon-torch:last-child { animation-delay:-1.4s; }
+  .horizon-ripples { animation:horizon-foam 2.62s ease-in-out infinite alternate; }
+  .horizon-falls { animation:horizon-falls .64s steps(7) infinite; }
+  .horizon-petal { animation:horizon-drift 6s ease-in-out infinite; }
+  .horizon-petal:nth-of-type(3) { animation-delay:-2s; }
+  .horizon-petal:nth-of-type(4) { animation-delay:-4s; }
+}
+@keyframes horizon-rotor { to { transform:rotate(1turn); } }
+@keyframes horizon-glow { from { opacity:.5; } to { opacity:1; } }
+@keyframes horizon-foam { from { opacity:.22;translate:-6% 0; } to { opacity:.87;translate:7% 24%; } }
+@keyframes horizon-falls { from { opacity:.6; } to { translate:0 15%;opacity:.93; } }
+@keyframes horizon-drift {
+  from { opacity:0; }
+  15% { opacity:.9; }
+  52% { translate:-340% 950%;rotate:156deg; }
+  88% { opacity:.85; }
+  to { translate:-770% 1710%;rotate:409deg;opacity:0; }
+}

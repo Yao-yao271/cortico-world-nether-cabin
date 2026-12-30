@@ -16,13 +16,15 @@ const shot=async id=>fs.writeFileSync(new URL('home-'+id+'.png',checks),await pa
 const phase=p=>page.waitForFunction(k=>document.querySelector('.cabin-home-board')?.dataset.phase===k,p,{timeout:45000});
 const count=()=>page.locator('.cabin-block').count();
 const stock=()=>world.server.cabin.prefs.homestead;
-const ready=()=>page.locator('[data-block-type=bed]').waitFor();
+const ready=()=>page.locator('#stage-root[data-scene=plain]').waitFor();
 const settled=async predicate=>{
   for (let i=0;i<60 && !predicate();i++) await page.waitForTimeout(60);
   assert.ok(predicate());
 };
 try {
   await world.start();
+  // Land on the spontaneous building opportunity in a fresh clearing.
+  await page.addInitScript(()=>{Math.random=()=>.001;});
   await page.goto(world.status().openUrl);
   await ready();
   const initial=await count();
@@ -30,7 +32,10 @@ try {
   assert.equal(await page.locator('.cabin-home-board').getAttribute('data-origin'),'auto');
   await phase('collect');
   assert.equal(await page.locator('.cabin-home-resource').count(),2);
-  assert.equal(await page.locator('.cabin-home-woods').count(),1);
+  assert.equal(await page.locator('.cabin-home-woods').count(),0);
+  const landscape=page.locator('.trip-meadow .horizon-scene:visible');
+  assert.equal(await landscape.count(),1);
+  assert.equal(await landscape.locator('.horizon-plane canvas.horizon-base:visible').count(),4);
   await page.locator('.cabin-home-craft[data-art=axe]').waitFor();
   await page.waitForTimeout(340);
   await shot('axe');
@@ -46,20 +51,24 @@ try {
   await shot('build');
   await page.keyboard.press('h');
   await settled(()=>stock()?.paused);
-  assert.deepEqual(stock(),{wood:21,stone:13,axe:true,pick:true,complete:false,paused:true});
+  const plan={place:'pine',style:'hearth',priority:'split'};
+  assert.deepEqual(stock(),{wood:21,stone:13,axe:true,pick:true,complete:false,paused:true,plan});
   assert.equal(await count(),initial);
-  assert.equal(world.server.cabin.layout.blocks.length,initial);
+  assert.equal(world.server.cabin.plain.blocks.length,initial);
+  const originalRoom=world.server.cabin.layout;
+  assert.ok(originalRoom.blocks.some(b=>b.type==='bed'));
   assert.equal(await page.locator('.cabin-home-board,.cabin-home-ground,.cabin-home-fx,.cabin-block.scaffold').count(),0);
   await page.reload();
   await ready();
-  await page.locator('[data-action=homestead]').click();
+  await page.locator('[data-trail=home]').click();
   await phase('build');
   assert.equal(await page.locator('.cabin-home-board').getAttribute('data-origin'),'request');
   await page.locator('.cabin-home-board').waitFor({state:'detached',timeout:25000});
   await settled(()=>stock()?.complete);
   assert.equal(await count(),initial+34);
-  assert.deepEqual(stock(),{wood:0,stone:0,axe:true,pick:true,complete:true,paused:false});
-  assert.equal(world.server.cabin.layout.blocks.length,initial+34);
+  assert.deepEqual(stock(),{wood:0,stone:0,axe:true,pick:true,complete:true,paused:false,lastTrip:plan});
+  assert.equal(world.server.cabin.plain.blocks.length,initial+34);
+  assert.deepEqual(world.server.cabin.layout,originalRoom);
   assert.equal(await page.locator('.cabin-block.scaffold').count(),0);
   await page.waitForTimeout(1150);
   await shot('ready');

@@ -1,8 +1,8 @@
 {
   "name": "cortico-world-nether-cabin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
-  "description": "从「猫和肥鱼 · 双宠舞台」独立出来的像素木屋。两只桌宠会相约下五子棋、四子棋，看小电视，听唱片。聊天可约局、查战绩、派工采集和搭房子。支持独立双宠、全屏后台与舞台原窗跟进。下棋与娱乐用本地规则，可选双宠模型商量建家，可能计费。",
+  "description": "穿过地狱门，两只桌宠会自己商量今天去哪儿。去星灯游戏厅挑一台街机，一起过桥点灯、钓鱼或打雪仗。你可以随时接手，也可以留她们种菜、探矿、搭房，遇到塌方还能搭梯救伙伴。支持聊天派工、独立全屏和「猫和肥鱼 · 双宠舞台」原窗跟进。默认本地游玩，可选模型商量，可能计费。",
   "author": "垚垚",
   "contributors": [
     {
@@ -37,15 +37,15 @@
     "api": 6,
     "worldId": "nether-cabin",
     "displayName": "地狱门 · 木头小屋",
-    "description": "从「猫和肥鱼 · 双宠舞台」独立出来的像素木屋。两只桌宠会相约下五子棋、四子棋，看小电视，听唱片。聊天可约局、查战绩、派工采集和搭房子。支持独立双宠、全屏后台与舞台原窗跟进。下棋与娱乐用本地规则，可选双宠模型商量建家，可能计费。",
+    "description": "穿过地狱门，两只桌宠会自己商量今天去哪儿。去星灯游戏厅挑一台街机，一起过桥点灯、钓鱼或打雪仗。你可以随时接手，也可以留她们种菜、探矿、搭房，遇到塌方还能搭梯救伙伴。支持聊天派工、独立全屏和「猫和肥鱼 · 双宠舞台」原窗跟进。默认本地游玩，可选模型商量，可能计费。",
     "locales": {
       "zh": {
         "displayName": "地狱门 · 木头小屋",
-        "description": "从「猫和肥鱼 · 双宠舞台」独立出来的像素木屋。两只桌宠会相约下五子棋、四子棋，看小电视，听唱片。聊天可约局、查战绩、派工采集和搭房子。支持独立双宠、全屏后台与舞台原窗跟进。下棋与娱乐用本地规则，可选双宠模型商量建家，可能计费。"
+        "description": "穿过地狱门，两只桌宠会自己商量今天去哪儿。去星灯游戏厅挑一台街机，一起过桥点灯、钓鱼或打雪仗。你可以随时接手，也可以留她们种菜、探矿、搭房，遇到塌方还能搭梯救伙伴。支持聊天派工、独立全屏和「猫和肥鱼 · 双宠舞台」原窗跟进。默认本地游玩，可选模型商量，可能计费。"
       },
       "en": {
         "displayName": "Nether Portal · Wooden Cabin",
-        "description": "A pixel cabin spun out of Cat and Whale · Duo Stage. Two pets take turns at Gomoku and Four in a Row, watch pixel TV and listen to a record. Chat to invite them, check scores, gather materials or build a home. Supports standalone pairs, fullscreen and in-window Duo Stage visits. Games run locally. Optional AI building plans may incur charges."
+        "description": "Two pets, seven arcade games, and a cabin of their own. Watch them pick a cabinet, light the bridges, fish, or start a snowball fight. Take over a controller or let them farm, build, and rescue each other underground. Supports chat commands, standalone fullscreen, and in-window visits from Cat and Whale · Duo Stage. Play is local by default. Optional model conversations may incur charges."
       }
     },
     "tags": [
@@ -55,10 +55,14 @@
     ],
     "icon": "assets/icon.png",
     "screenshots": [
-      "assets/parlor.png",
-      "assets/home-gather.png",
-      "assets/home-ready.png",
-      "assets/night.png"
+      "assets/cabin-030.webp",
+      "assets/starlight-hall.png",
+      "assets/lantern-bridge.png",
+      "assets/moon-bay.png",
+      "assets/windbell.png",
+      "assets/farm.png",
+      "assets/mine-rescue.png",
+      "assets/gomoku.png"
     ],
     "webUiClient": "web/panel.js",
     "webUiStyle": "web/panel.css",
@@ -72,7 +76,7 @@
       "particle": "sparkle",
       "badge": "🟪",
       "tokenLabel": "黑曜石晶块",
-      "enterLine": "抛进黑曜石晶块——穿过地狱门去「{name}」搭房子啦！",
+      "enterLine": "抛进黑曜石晶块，穿过地狱门去「{name}」玩啦！",
       "returnLine": "从「{name}」穿门回来啦，身上还带着松木香～",
       "directEntry": {
         "panel": "cabin",
@@ -87,10 +91,14 @@
     "dist",
     "web",
     "assets/icon.png",
-    "assets/parlor.png",
-    "assets/home-gather.png",
-    "assets/home-ready.png",
-    "assets/night.png",
+    "assets/cabin-030.webp",
+    "assets/starlight-hall.png",
+    "assets/lantern-bridge.png",
+    "assets/moon-bay.png",
+    "assets/windbell.png",
+    "assets/farm.png",
+    "assets/mine-rescue.png",
+    "assets/gomoku.png",
     "describe.json",
     "ENV_PROMPT.md",
     "CHANGELOG.md",

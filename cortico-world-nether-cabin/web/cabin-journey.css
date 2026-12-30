@@ -1,0 +1,114 @@
+/* The ground layers move together. The sky, the exit and controls stay in the viewport. */
+#stage-root[data-scene=plain] :is(#cabin-pets,#cabin-blocks,.cabin-effects) { width:300%;right:auto; }
+.trip-terrain,.trip-sites,.trip-cave,.trip-garden { position:absolute;inset:0;pointer-events:none; }
+.trip-sites { z-index:9; }
+.trip-garden { left:100%;width:100%; }
+.trip-cave { z-index:2; }
+/* Keep the return portal planted on solid rock during the close-up. */
+#stage-root[data-team="rescue"] .cabin-return-portal { translate:0 var(--mine-shift,0px); }
+#stage-root[data-team="rescue"] .mine-label { visibility:hidden; }
+.trip-sites button.trip-threshold {
+  position:absolute;bottom:var(--trip-floor);translate:-50% 0;pointer-events:auto;border:none;
+  min-height:0;background:none;box-shadow:none;padding:0;border-radius:1px;
+}
+.trip-sites .trip-threshold:is(:hover,.near) { outline:2px solid #ffdf80;background:#fff29629; }
+.trip-sites .trip-threshold.open { background:linear-gradient(90deg,#ffdb6388,#fff2a5);box-shadow:0 0 30px 6px #ffdd64c9; }
+.trip-sites button.trip-homelabel {
+  position:absolute;translate:-50% -100%;pointer-events:auto;background:#432634;color:#ffe998;
+  border:2px solid #f6c97e;box-shadow:0 0 0 2px #301723,0 3px #41222988;
+  padding:3px 9px;min-height:24px;border-radius:5px;font-size:12px;
+}
+.trip-sites .trip-homelabel::after { content:'';position:absolute;left:calc(50% - 4px);top:100%;border:5px solid transparent;border-top-color:#ffcf79; }
+#stage-root:is(.trip-working,.trip-editor,.trip-calling) .trip-sites { display:none; }
+#stage-root:is(.trip-editor,.trip-working) .trip-garden { pointer-events:none; }
+#stage-root:is(.trip-editor,.trip-working) .trip-garden button { pointer-events:none; }
+#stage-root:is([data-scene=mine],[data-scene=plain]) #cabin-pets .cabin-pet-tag { bottom:-27px; }
+#stage-root[data-scene=mine] .trip-bar :is([data-trail=blocks],[data-trail=home]) { display:none; }
+#stage-root[data-scene=mine] .trip-region { gap:8px;padding:9px 15px; }
+.trip-ui .trip-region { padding:6px 9px;gap:4px; }
+.trip-region button.trip-stop { padding:4px 10px;min-height:29px;color:#eac6a6;box-shadow:none;background:transparent;border:1px solid transparent; }
+.trip-region button.trip-stop[aria-pressed=true] { background:#62482f;color:#fff298;border:1px solid #d19857;box-shadow:inset 0 -2px #523123; }
+.trip-region .trip-icon { margin:0 6px 0 3px; }
+.trip-region button.trip-stop:hover { background:#825034; }
+.trip-ui .trip-small { z-index:41; }
+.trip-ui .trip-card .trip-name { min-width:0; }
+.trip-heading { min-width:0; }
+.trip-ui .trip-welcome {
+  position:fixed;top:85px;left:50%;translate:-50% 0;display:flex;align-items:center;gap:10px;color:#fff5ba;
+  padding:5px 6px 5px 15px;background:#351f24e8;box-shadow:0 0 0 2px #ca884c,0 4px #321d2659;border-radius:6px;z-index:38;
+}
+.trip-welcome button { padding:3px 8px;color:#a0f8ff;min-height:26px; }
+.trip-welcome button:disabled { opacity:1; }
+.trip-lodge .trip-flame[hidden] { display:none; }
+.trip-star { position:absolute;top:16.4%;left:50%;translate:-50% 0;width:clamp(28px,4vw,72px);filter:drop-shadow(0 0 7px #67f8ff); }
+.trip-star::before { content:'';position:absolute;inset:-180%;background:radial-gradient(#99fffc78 3%,#48bfff2e 32%,transparent 70%);z-index:-1; }
+.trip-star svg { width:100%;image-rendering:pixelated; }
+@media(prefers-reduced-motion:no-preference) { .trip-star { animation:star-lantern 4.8s ease-in-out infinite alternate;transform-origin:50% 0; } }
+@keyframes star-lantern { from {rotate:-5deg;} to {rotate:5deg;} }
+
+/* World-space feedback is independent of the mirrored pet body. */
+.pack-anchor,.pack-in-hand { position:fixed;left:0;top:0;pointer-events:none;z-index:37; }
+.pack-anchor { display:flex;flex-direction:column;align-items:center;gap:5px;translate:-50% -100%; }
+.pack-vitals { padding:4px 6px;background:#291629e6;box-shadow:0 2px #28132b8a,0 0 0 1.5px #ffe9b49c;border-radius:4px; }
+.pack-vitals[data-change=hurt] { box-shadow:0 0 0 2px #ff826e,0 0 12px #ae204c87; }
+.pack-vitals[data-change=recover] { box-shadow:0 0 0 2px #bcff90; }
+.pack-vitals .trip-meter.gain b { color:#b4fe76; }
+.pack-vitals .trip-meter.loss b { color:#ff9b72; }
+.pack-vitals .trip-fill { transition:clip-path .36s ease-out; }
+.pack-in-hand { margin:-14px 0 0 -14px;width:28px;height:28px;z-index:26;filter:drop-shadow(0 2px 0 #381c2d66); }
+.pack-wheel { position:relative;display:grid;justify-items:center;width:168px;gap:3px; }
+.pack-label { white-space:nowrap;color:#fff7c6;background:#301b28e6;font-weight:700;font-size:12px;line-height:18px;padding:0 8px;border-radius:4px; }
+.pack-label button.pack-give { pointer-events:auto;cursor:pointer;min-height:0;border:none;color:#ffe080;background:transparent;box-shadow:none;font-size:inherit;padding:2px 0 2px 6px; }
+.pack-label button.pack-give:hover { color:white;text-decoration:underline; }
+.trip-flights { position:fixed;inset:0;pointer-events:none;z-index:42; }
+.trip-prop.trip-toss { pointer-events:none;position:absolute;transform-origin:center;filter:drop-shadow(0 3px 1px #4e214880) drop-shadow(0 0 4px #ffe195); }
+.pack-strip {
+  width:166px;height:38px;background:#2b1823ed;border:2px solid #291723;
+  border-radius:5px;box-shadow:0 2px 1px #47253588,0 0 0 1px #ffdca4a6;position:relative;overflow:hidden;
+}
+.pack-rail { display:flex;position:absolute;left:calc(50% - 176px);top:1px; }
+.pack-slot {
+  width:32px;height:32px;position:relative;display:grid;place-items:center;
+  background:linear-gradient(#412635,#77513a);border:1px solid #2b1921;box-shadow:inset 1px 1px #1e1520,inset -1px -1px #b78c56;
+}
+.pack-slot .trip-icon { width:21px;height:21px; }
+.pack-slot.chosen .trip-icon { scale:1.18; }
+.pack-slot b { position:absolute;bottom:0;right:2px;color:white;font:700 11px Consolas,monospace;text-shadow:1px 1px 0 #231628,-1px 0 #231628; }
+.pack-wheel[data-manual=true] .pack-slot[data-item] { cursor:pointer;pointer-events:auto; }
+.pack-wheel[data-manual=true] .pack-slot[data-item]:hover { background:#8f6333; }
+.pack-cursor { position:absolute;left:calc(50% - 17px);top:0;width:34px;height:34px;box-shadow:inset 0 0 0 2px #fff1a8,inset 0 0 6px 3px #ffc34c99; }
+.trip-ui .trip-drawer { width:min(664px,calc(100vw - 26px)); }
+.trip-pack { grid-template-columns:repeat(2,minmax(0,1fr));gap:4px; }
+.trip-item>span:nth-child(2) { width:52px; }
+.trip-item>button { padding:2px 7px;min-height:25px; }
+.trip-drawer .trip-item button.trip-take { display:grid;place-items:center;min-width:29px;width:29px;height:29px;margin:0;padding:0;background:#322033; }
+.trip-take:not(:disabled):hover { border-color:#ffe38f; }
+.trip-drawer .trip-hint { display:block;margin:7px 0;text-align:right;color:#e6c098;font-size:12px; }
+.trip-recipe button,.trip-depot button { margin-left:auto; }
+@media(max-width:1210px) {
+  .trip-ui .trip-welcome { top:120px;left:auto;right:12px;translate:none; }
+  .trip-ui button.trip-card { min-width:72px;max-width:94px; }
+}
+@media(max-width:960px){
+  .trip-ui .trip-region { top:58px; }
+  .trip-region button.trip-stop { min-height:22px;padding:3px 7px;font-size:12px; }
+  .trip-ui .trip-card { max-width:90px; }
+  .trip-ui .trip-stop { font-size:12px; }
+}
+@media(max-width:690px){
+  .trip-ui .trip-drawer { width:min(400px,calc(100vw - 26px)); }
+  .trip-ui .trip-pack { grid-template-columns:minmax(0,1fr); }
+  .trip-ui .trip-quick { gap:2px;padding:2px 6px; }
+  .trip-ui .trip-region { top:54px; }
+  .trip-welcome>span { display:none; }
+  .trip-ui .trip-welcome { padding:4px; }
+  html[data-view=fullscreen] #stage-root:is([data-scene=plain],[data-scene=mine]):not(.trip-editor) ~ #cabin-standalone-bar { top:100px; }
+}
+@media(max-width:480px){
+  .trip-ui .trip-cards { display:none; }
+  .trip-ui .trip-region { top:49px; }
+  .trip-ui .trip-menu { top:4px;right:50%;translate:50% 0; }
+  .trip-ui .trip-bar { bottom:9px;gap:2px; }
+  .trip-ui .trip-quick { font-size:11px;padding:2px 4px; }
+}
+@media(prefers-reduced-motion:reduce) { .pack-vitals .trip-fill { transition:none; } }

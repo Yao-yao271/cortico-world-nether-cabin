@@ -3,9 +3,16 @@
 ## 基本信息
 
 - **项目名称**：地狱门 · 木头小屋 (`cortico-world-nether-cabin`)
-- **当前版本** `0.2.0`（木屋之夜，客厅自主相约、下棋与本地影音，沿用存档版本 1）
+- **当前版本** `0.3.0`（星灯游戏厅、独立本地游戏、平原与矿洞、伙伴协作）
 - **远程仓库**：`Yao-yao271/cortico-world-nether-cabin`（GitHub Public · `AGPL-3.0-or-later`）
 - **运行要求**：Node.js `>=22.18`，扩展本体零外部运行时依赖（`dependencies: {}`），Coopanion World API v6
+
+## 星灯游戏厅
+
+- `web/cabin-hall.js` 处理进厅、选机台与返回。`web/cabin-arcade.js` 管理对局，`web/cabin-arcade-games.js` 提供七款游戏。两只可以自己玩，玩家可随时接手。未完成的对局不计分。
+- `web/cabin-outings.js` 和 `web/cabin-agenda.js` 根据来访和当前条件安排活动。聊天工具、环境提示词及舞台原窗跟进与公开扩展包使用同一份实现。
+- 独立游戏入口为 `node scripts/play-local.mjs`。加 `--check` 可单独检查启动环境，加 `--fullscreen` 可全屏运行。其本地存档和 Coopanion 扩展存档分别管理。
+- 发行资源、校验步骤和回退说明见 [RELEASE.md](RELEASE.md)。历次市场更新见[扩展更新记录](cortico-world-nether-cabin/CHANGELOG.md)。
 
 ## 核心约束
 
@@ -16,7 +23,7 @@
 - 独立桌面通过 `dist/desktop-pair.js` 核对双方当前木屋实例与本次邀请，各端只用 `dist/native-window.js` 操作自己的原窗。关门、崩溃、切单宠与借用失效都触发归还。两端状态只保存在内存，浏览器预览与舞台来访不申请借用。
 
 - **独立存档**：扩展数据写入所在扩展数据目录下的 `nether-cabin.json` 与 `nether-cabin-art/`，不读写双宠舞台旧存档，不保存来访角色昵称与外观快照。
-- **跨界联动** 运行时仅使用清单和本机 World 面板。已验证舞台 `0.6.0` 的 `cabinLink`、`visitCabin`、`cabinVisitors` 与 `returnCabin`。已启用的旧版舞台沿用暮色传送门单向入口。
+- **跨界联动** 运行时仅使用清单和本机 World 面板。支持舞台 `0.6.x` 的 `cabinLink`、`visitCabin`、`cabinVisitors` 与 `returnCabin`。已启用的旧版舞台沿用暮色传送门单向入口。
 - **测试边界** 核心测试零依赖。跨界联调通过 `DUO_STAGE_DIR` 按需启用，未提供时跳过。桌面窗口测试使用模拟宿主。
 
 ## 关键路径与验证命令
@@ -38,7 +45,7 @@
 - UI 冒烟：`$env:DUO_UI_LIB='<playwright-path>'; node scripts/test.mjs --ui`
 - 独立试玩 `node scripts/try-cabin.mjs --desktop --open`
 - 双门试玩 `node scripts/try-cabin.mjs --paired --open`
-- 本地打包 `node scripts/release.mjs`（Windows 自带 `tar.exe`），生成 `out/0.2.0/` 下的扩展 ZIP 和 `SHA256SUMS.txt`，详见[发布说明](RELEASE.md)。
+- 本地打包 `node scripts/release.mjs`（Windows 自带 `tar.exe`），生成 `out/0.3.0/` 下的扩展 ZIP 和 `SHA256SUMS.txt`，详见[发布说明](RELEASE.md)。
 
 ## 已定决策
 

@@ -46,7 +46,11 @@ export async function startPreviewCouncil(world,{delay=1960,stagePort,respond}={
     async pushEvent(event,options) {
       const cursor=events.push({event,role,options});
       const sequence=role==='guest'?1:event.text.includes('请敲定')?2:0;
-      const reply=respond ? respond(role,sequence,event):lines[sequence];
+      const reply=respond ? respond(role,sequence,event):event.text.includes('进门商量。')?[
+        {activity:'mine',line:'去地下找找水晶怎么样？'},
+        {activity:'board',line:'我想先和你下盘棋！'},
+        {activity:'board',line:'好呀，让我看看你的新招。'},
+      ][sequence]:lines[sequence];
       if (reply) {
         const timer=setTimeout(()=>{
           timers.delete(timer);

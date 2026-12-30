@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {startLocalGame} from '../scripts/play-local.mjs';
+
+const {chromium}=createRequire(import.meta.url)(process.env.DUO_UI_LIB || 'playwright');
+const browser=await chromium.launch({channel:'msedge',headless:true});
+const directory=mkdtempSync(join(tmpdir(),'windbell-play-'));
+const checks=new URL('../checks/',import.meta.url);
+mkdirSync(checks,{recursive:true});
+const errors=[];
+let game,page;
+async function start(scene) {
+  game=await startLocalGame({directory,launch:false});
+  page=await browser.newPage({viewport:{width:1440,height:810},locale:'zh-CN'});
+  page.setDefaultTimeout(8500);
+  page.on('pageerror',e=>errors.push(e.message));
+  const url=game.world.server.openUrl();
+  await page.route('**/*',route=>{
+    const u=new URL(route.request().url());
+    if (u.origin===new URL(url).origin) return route.continue();
+    errors.push('unexpected non-game request');
+    return route.abort();
+  });
+  page.on('response',res=>{if (res.status()>=400) errors.push(res.status()+' '+new URL(res.url()).pathname);});
+  await page.goto(url);
+  await ready(scene);
+  assert.match(await page.title(),/风铃平原/);
+  assert.equal(await page.locator('iframe').count(),0);
+}
+const ready=scene=>page.locator('#stage-root[data-scene='+scene+']:not(.trip-transition)').waitFor();
+const shot=async id=>writeFileSync(new URL('trail-'+id+'.png',checks),await page.screenshot());
+const action=id=>page.locator('[data-trail="'+id+'"]:visible').first();
+const key=id=>page.keyboard.press(id);
+const data=()=>game.world.server.cabin;
+const trail=()=>data().prefs.trail;
+const until=async (check,why)=>{
+  for(let k=0;k<130 && !check();k++) await page.waitForTimeout(65);
+  assert.ok(check(),why);
+};
+const saved=()=>JSON.parse(readFileSync(join(directory,'windbell.json'),'utf8'));
+async function gather(id) {
+  const patch=action('get-'+id);
+  const rect=await patch.boundingBox();
+  await patch.click({position:{x:rect.width*.58,y:rect.height*.84}});
+}
+async function finish() {
+  await key('Escape');
+  await until(()=>!game.world.active,'game did not exit');
+  await page.close();
+  await game.close();
+}
+try {
+  await start('plain');
+  await shot('plain');
+  await action('auto').click();
+  await until(()=>data().prefs.autoBuild===false,'autoplay setting');
+  const firstRoom=structuredClone(data().layout);
+  assert.ok(firstRoom.blocks.some(b=>b.type==='bed'));
+  assert.equal(data().plain.blocks.length,0);
+  await gather('wheat');
+  await until(()=>trail().host.bag.wheat===2,'harvest did not arrive');
+  assert.equal(trail().guest.bag.wheat,0);
+  await key('i');
+  await action('bake').click();
+  await until(()=>trail().host.bag.pie===1,'cooking');
+  assert.equal(trail().host.bag.wheat,0);
+  await shot('pack');
+  await action('give-pie').click();
+  await until(()=>trail().guest.bag.pie===1 && !trail().host.bag.pie,'gift');
+  await action('switch').click();
+  assert.match(await page.locator('.trip-drawer header').innerText(),/小鲸鱼/);
+  await key('Escape');
+  const guest=page.locator('.cabin-pet[data-role=guest]');
+  const rect=await guest.boundingBox();
+  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2-220,{steps:6});
+  await page.mouse.up();
+  await until(()=>trail().guest.hp<20,'hard landing did not cost health');
+  assert.equal(trail().host.hp,20);
+  await key('i');
+  await action('eat-pie').click();
+  await until(()=>trail().guest.hp===20 && !trail().guest.bag.pie,'meal');
+  assert.equal(trail().guest.food,20);
+  await action('close').click();
+  await gather('wood');
+  await until(()=>trail().guest.bag.wood===2,'wood');
+  assert.ok(trail().guest.food<20);
+  await key('i');
+  await action('store').click();
+  await until(()=>data().prefs.homestead.wood===2 && !trail().guest.bag.wood,'warehouse deposit');
+  await key('Escape');
+  await key('b');
+  await page.locator('#stage-root.trip-editor').waitFor();
+  const spot=await page.locator('#cabin-blocks').evaluate(el=>{
+    const px=key=>parseFloat(el.style.getPropertyValue('--cabin-'+key));
+    return {x:px('origin-x')+px('cell')*17.5,y:innerHeight-px('floor')-10};
+  });
+  await page.mouse.click(spot.x,spot.y);
+  await until(()=>data().plain.blocks.length===1,'outdoor construction');
+  await key('q');
+  await page.locator('.trip-meadow .trip-door').click();
+  await ready('cabin');
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.trip-veil')).opacity==='0');
+  await shot('room');
+  assert.equal(await page.locator('[data-block-type=bed]').count(),1);
+  assert.deepEqual(data().layout,firstRoom);
+  await key('i');await key('2');
+  await action('roll-berry').waitFor();
+  const drawing=await page.evaluate(()=>{
+    document.querySelector('[data-trail=roll-berry]').click();
+    const open=!document.querySelector('.pack-anchor[data-role=guest] .pack-wheel').hidden;
+    document.querySelector('#btn-toggle-duo').click();
+    return open;
+  });
+  assert.ok(drawing);
+  await page.locator('.trip-card[data-trail=guest]').waitFor({state:'hidden'});
+  await page.waitForTimeout(360);
+  assert.equal(await page.locator('.pack-in-hand[data-role=guest]:visible').count(),0);
+  assert.equal(await page.locator('.cabin-pet:visible').count(),1);
+  await page.locator('#btn-toggle-duo').click();
+  await page.locator('.trip-card[data-trail=guest]').waitFor();
+  await key('c');
+  await page.locator('[data-action=light]').click();
+  await page.locator('[data-action=sky]').click();
+  await key('Escape');
+  await key('f');
+  await ready('plain');
+  await page.locator('#stage-root[data-weather=snow][data-light=night]').waitFor();
+  await shot('night');
+  await until(()=>game.world.server.chatStatus()?.trail?.scene==='plain','live room state');
+  const description=(await game.world.envPromptVars())['cabin.state'];
+  for(const part of ['风铃平原','主位生命','伙伴生命','饱食','随身红莓']) assert.ok(description.includes(part),part);
+  assert.doesNotMatch(description,/猫猫|小鲸鱼|127\.0\.0\.1/);
+  await finish();
+  const previous=saved();
+  assert.equal(previous.plain.blocks.length,1);
+  assert.deepEqual(previous.layout,firstRoom);
+  assert.equal(previous.prefs.trail.scene,'plain');
+  await start('plain');
+  for(const id of ['host','guest']) assert.deepEqual(trail()[id],previous.prefs.trail[id]);
+  assert.equal(await page.locator('.cabin-block').count(),1);
+  await key('f');
+  await ready('cabin');
+  assert.deepEqual(data().layout,firstRoom);
+  await finish();
+  await start('cabin');
+  await page.setViewportSize({width:768,height:480});
+  await key('i');
+  await page.locator('.trip-drawer').waitFor();
+  const bag=await page.locator('.trip-drawer').boundingBox();
+  assert.ok(bag.x>=0 && bag.y>=0 && bag.x+bag.width<=769 && bag.y+bag.height<=481);
+  assert.ok(await page.locator('.trip-stats').evaluate(row=>{
+    const box=row.getBoundingClientRect();
+    return row.contains(document.elementFromPoint(box.left+10,box.top+box.height/2));
+  }),'the top toolbar must not obscure the health readout');
+  await shot('compact');
+  await key('Escape');
+  await finish();
+  assert.deepEqual(errors,[]);
+  console.log('Windbell passed. Harvest, recipe, gift, damage, recovery, storage, building, day/night, duo and solo, prompt, two maps and three launches.');
+} catch(error) {
+  if (page && !page.isClosed()) await shot('failure');
+  console.error('Windbell UI errors',errors);
+  throw error;
+} finally {
+  await browser.close();
+  await game?.close();
+  rmSync(directory,{recursive:true,force:true});
+}

@@ -16,7 +16,7 @@ page.on('pageerror',e=>errors.push(e.message));
 const shot=async id=>fs.writeFileSync(new URL('council-'+id+'.png',checks),await page.screenshot());
 const team=await startPreviewCouncil(world,{delay:540});
 const key=k=>page.keyboard.press(k);
-const ready=()=>page.locator('[data-block-type=bed]').waitFor();
+const ready=()=>page.locator('#stage-root[data-scene=plain]').waitFor();
 const btn=id=>page.locator('[data-action="'+id+'"]');
 const count=()=>page.locator('.cabin-block').count();
 const stock=()=>world.server.cabin.prefs.homestead;
@@ -24,8 +24,10 @@ try {
   await page.goto(world.status().openUrl);
   await ready();
   const initial=await count();
+  // Explicit build requests keep the dedicated house/style discussion.
+  await key('h');
   await page.locator('.council-route').waitFor({timeout:60000});
-  assert.equal(await page.locator('.cabin-home-board').getAttribute('data-origin'),'auto');
+  assert.equal(await page.locator('.cabin-home-board').getAttribute('data-origin'),'request');
   assert.equal(await page.locator('.council-mode[data-mode=demo]').count(),1);
   assert.deepEqual(await page.locator('.cabin-council-line').evaluateAll(ns=>ns.map(n=>n.dataset.role)),['host','guest','host']);
   assert.equal(await page.locator('.council-card[data-choice=chosen]').getAttribute('data-place'),'creek');
@@ -38,7 +40,7 @@ try {
   await page.reload();
   await ready();
   await key('h');
-  await page.locator('.cabin-home-woods[data-place=creek]').waitFor();
+  await page.locator('.cabin-home-scout[data-place=creek]').first().waitFor({state:'attached'});
   await page.locator('.cabin-home-tool[data-art=pick]').waitFor({timeout:24000});
   assert.equal(await page.locator('.cabin-home-tool[data-art=axe]').count(),0);
   await page.waitForTimeout(190);
@@ -60,7 +62,7 @@ try {
   await page.locator('[data-value=wood]').click();
   await shot('map');
   await btn('trip-go').click();
-  await page.locator('.cabin-home-woods[data-place=maple]').waitFor();
+  await page.locator('.cabin-home-scout[data-place=maple]').first().waitFor({state:'attached'});
   await page.locator('.cabin-home-tool[data-art=axe]').waitFor({timeout:21000});
   assert.equal(await page.locator('.cabin-home-tool[data-art=pick]').count(),0);
   await page.waitForTimeout(194);
@@ -92,7 +94,7 @@ try {
     assert.equal(compact.council.turn.pending,null);
     assert.ok(compact.server.cabin.prefs.homestead.paused);
     await key('h');
-    await page.locator('.cabin-home-woods[data-place=pine]').waitFor();
+    await page.locator('.cabin-home-scout[data-place=pine]').first().waitFor({state:'attached'});
     assert.equal(small.events.length,1);
     await key('h');
   } finally { await small.stop(); }

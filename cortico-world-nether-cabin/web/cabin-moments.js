@@ -60,8 +60,10 @@ export function meeting(ctx, item, lead, mate) {
         if (!clear) continue;
         const targets = order.map((role,index) => ({role,col:col+index*gap,row}));
         const middle = (f.colToX(col)+f.colToX(col+gap))/2;
+        // Take one extra step for a wider board when the same floor has room.
+        const spacing = Math.abs(item.gaps[0]-gap)*size*(item.furniture ? 1.5:1);
         const cost = distance(targets[0]) + distance(targets[1]) +
-          Math.abs(item.gaps[0]-gap)*size + Math.abs(ctx.point(lead).x+ctx.point(mate).x-2*middle)*.24;
+          spacing + Math.abs(ctx.point(lead).x+ctx.point(mate).x-2*middle)*.24;
         choices.push({targets,cost,source});
       }
     }

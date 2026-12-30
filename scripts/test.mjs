@@ -25,6 +25,11 @@ if (mode === '--ui') {
     throw new Error('Set DUO_UI_LIB to the playwright module directory before running --ui.');
   }
   run(['tests/cabin-ui-check.mjs']);
+  run(['tests/trail-ui-check.mjs']);
+  run(['tests/journey-ui-check.mjs']);
+  run(['tests/background-journey-ui-check.mjs']);
+  run(['tests/teamwork-ui-check.mjs']);
+  run(['tests/outings-ui-check.mjs']);
   run(['tests/desktop-ui-check.mjs']);
   run(['tests/company-ui-check.mjs']);
   run(['tests/moments-ui-check.mjs']);
@@ -32,6 +37,7 @@ if (mode === '--ui') {
   run(['tests/homestead-ui-check.mjs']);
   run(['tests/council-ui-check.mjs']);
   run(['tests/parlor-ui-check.mjs']);
+  run(['tests/arcade-ui-check.mjs']);
 } else if (mode === '--linked') {
   const stageDir = resolveDuoStageDir({ allowSibling: true });
   if (!stageDir) {
@@ -47,5 +53,8 @@ if (mode === '--ui') {
   const files = mode === '--all' ? allFiles : allFiles.filter((name) => name !== 'portal-cabin.test.mjs');
   if (!files.length) throw new Error('No test files found under tests/');
   console.log(mode, files.length, 'test file(s)');
-  run(['--test', '--test-reporter=spec', ...files.map((name) => join('tests', name))]);
+  // Several integration suites launch separate Edge and local Coo instances.
+  // Avoid saturating the stage watcher during simultaneous cold starts.
+  const parallel = process.env.DUO_UI_LIB ? ['--test-concurrency=4'] : [];
+  run(['--test', '--test-reporter=spec', ...parallel, ...files.map((name) => join('tests', name))]);
 }

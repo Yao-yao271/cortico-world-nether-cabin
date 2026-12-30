@@ -1,3 +1,4 @@
+import {enterRoom} from './enter-room.mjs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -6,6 +7,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { CabinCommands, commandParams, roomSummary } from '../cortico-world-nether-cabin/dist/cabin-commands.js';
 import { CabinServer } from '../cortico-world-nether-cabin/dist/cabin-server.js';
+import { newTrail } from '../cortico-world-nether-cabin/web/cabin-packs.js';
 
 const stock={wood:2,stone:3,axe:true,pick:false,paused:false,complete:false};
 const status={phase:'idle',placed:0,total:0,duo:true,stock};
@@ -34,6 +36,50 @@ async function fixture(t, opts={}) {
   };
   return {server,post,enter};
 }
+
+test('chat sees the right backpacks without identities, hidden seats or raw simulation data',()=>{
+  const trail=newTrail();
+  trail.host.title='not for prompt';
+  trail.guest.bag.note='not for prompt';
+  trail.host.bag.wheat=5;
+  trail.guest.hp=13;
+  const duo=roomSummary({...status,trail});
+  assert.equal(duo.trail.scene,'plain');
+  assert.equal(duo.trail.host.bag.wheat,5);
+  assert.equal(duo.trail.guest.hp,13);
+  assert.doesNotMatch(JSON.stringify(duo),/not for prompt|regrow|effort/);
+  const solo=roomSummary({...status,duo:false,trail});
+  assert.deepEqual(solo.trail,{scene:'plain',host:duo.trail.host});
+  trail.host.bag.pie=100;
+  assert.equal(roomSummary({...status,trail}).trail,undefined);
+  trail.host.bag.pie=1;
+  trail.host.hp=0;
+  assert.equal(roomSummary({...status,trail}).trail,undefined);
+});
+
+test('journey summaries survive the guest relay without raw maps or room addresses',()=>{
+  const trail=newTrail();
+  trail.zone=1;
+  trail.farm.plots[0]={age:19,wet:true};
+  trail.farm.plots[1]={age:1,wet:false};
+  trail.host.bag.crystal=2;
+  trail.guest.bag.carrot=3;
+  trail.residence='plot-12';
+  trail.lights=['plot-12'];
+  for(const scene of ['plain','mine','home']) {
+    trail.scene=scene;
+    trail.mine.depth=1;
+    const safe=roomSummary({...status,trail});
+    assert.deepEqual(roomSummary(safe).trail,safe.trail);
+    assert.deepEqual([safe.trail.planted,safe.trail.ripe],[2,1]);
+    assert.equal(safe.trail.host.bag.crystal,2);
+    assert.equal(safe.trail.guest.bag.carrot,3);
+    assert.equal(safe.trail.depth,scene==='mine'?1:undefined);
+    assert.equal(safe.trail.lit,scene==='home'?true:undefined);
+    assert.equal(safe.trail.zone,scene==='plain'?1:undefined);
+    assert.doesNotMatch(JSON.stringify(safe.trail),/plot-|hits|lights|plots|regrow/);
+  }
+});
 
 test('commands and summaries never carry arbitrary text, unknown choices or invalid counts',()=>{
   for (const cmd of [gather,{action:'craft',tool:'axe'},{action:'build',...plan},
@@ -220,6 +266,7 @@ test('Edge: ordinary, stage frame and fullscreen use one live room and preserve 
           assert.deepEqual(await server.command(gather),failure('busy'));
         }
         await page.keyboard.press('q');
+        await enterRoom(page);
         await room.locator('[data-action=plans]').click();
         await room.locator('input[name=blueprint]').fill('测试木屋');
         assert.deepEqual(await server.command(gather),failure('busy'));

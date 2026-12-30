@@ -80,6 +80,11 @@ export async function launchFullscreenWindow(url, launch=spawn, run=execFile) {
   }, true).catch(() => null);
   if (!child) return null;
   const pid = child.pid;
+  if (child.born) {
+    identity.CABIN_WINDOW_PID=String(pid);
+    identity.CABIN_WINDOW_FROM=String(child.born);
+    identity.CABIN_WINDOW_TO=String(child.born);
+  }
   const live = () => Number.isSafeInteger(pid) && pid>0 && child.pid===pid &&
     child.exitCode==null && child.signalCode==null && !child.killed;
   if (!live()) return null;

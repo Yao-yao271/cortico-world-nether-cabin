@@ -1,4 +1,6 @@
 @import url("./cabin-parlor-art.css");
+@import url("./cabin-arcade.css");
+@import url("./cabin-hall.css");
 
 #cabin-hotbar button[data-action="parlor"] {
   background:#303b5b; border-color:#728eb2; color:#fff0be;

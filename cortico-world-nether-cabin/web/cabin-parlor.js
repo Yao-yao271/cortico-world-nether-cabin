@@ -1,7 +1,21 @@
 import { createBoard, chooseMove, playMove } from './cabin-board.js';
-import { isParlor, isBoard, parlorPrefs } from './cabin-parlor-data.js';
+import { PARLOR, isParlor, isBoard, isArcade, needsPair, parlorPrefs, pickArcade } from './cabin-parlor-data.js';
+import { createArcade, arcadeResult } from './cabin-arcade.js';
 import { meeting } from './cabin-moments.js';
 import { createPocketBridge } from './cabin-pocket.js';
+
+const table={furniture:true,gaps:[5,4,3]};
+
+// Both seats share one unobstructed strip. On arrival, keep the original
+// positions whenever the pair can meet there and walk back to the door.
+export function parlorLanding(ctx,canReturn) {
+  const [a,b]=ctx.roles();
+  if(!a || !b)return;
+  const current=meeting(ctx,table,a,b);
+  if(current && canReturn(current.targets[0]))return;
+  const floor=meeting({...ctx,canReach:(_,col,row)=>row===0 && canReturn({col,row})},table,a,b);
+  return floor?.targets;
+}
 
 // One reservation, one scheduler. The room owns both local seats even when
 // two consoles are watching. Routes may synchronously fail while being freed.
@@ -10,13 +24,15 @@ export function createParlor(ctx,saved) {
   const bridge=createPocketBridge(ctx.pocketAdapter);
   const random=ctx.random || Math.random;
   let scene, nextAt=ctx.now()+23500, channel=0, fast=false;
-  let nextKind=prefs.last?.kind==='four'?'gomoku':'four';
+  let previousKind=prefs.arcade?.last.kind || prefs.last?.kind;
 
-  const snapshot=()=>({...prefs,...(prefs.last && {last:{...prefs.last}})});
+  const snapshot=()=>({...prefs,...(prefs.last && {last:{...prefs.last}}),
+    ...(prefs.arcade && {arcade:{rounds:prefs.arcade.rounds,last:{...prefs.arcade.last}}})});
   function status() {
-    if (!scene) return null;
-    const {kind,phase,board,seats}=scene;
-    return {kind,phase,...(board && {first:seats[0],ply:board.ply})};
+    if (!scene || scene.browse) return null;
+    const {kind,phase,board,seats,arcade}=scene;
+    return {kind,phase,...(board && {first:seats[0],ply:board.ply}),
+      ...(arcade && ['play','finish'].includes(phase) && arcadeResult(arcade))};
   }
 
   function stop(reason='interrupt') {
@@ -28,7 +44,7 @@ export function createParlor(ctx,saved) {
     old.view.dispose();
     for (const role of old.seats) ctx.free(role);
     nextAt=ctx.now()+(reason==='finish'?48000+random()*29000:28500);
-    ctx.end();
+    ctx.end(old.kind);
   }
 
   function valid(s) {
@@ -58,8 +74,12 @@ export function createParlor(ctx,saved) {
       prefs.last={kind,first:seats[0],winner,ply:board.ply};
       ctx.save(true);
     }
+    if (s.arcade) {
+      prefs.arcade={rounds:Math.min(999999,1+(prefs.arcade?.rounds||0)),last:arcadeResult(s.arcade)};
+      ctx.save(true);
+    }
     s.view.finish();
-    later(s,board?6400:2100,()=>stop('finish'));
+    later(s,s.arcade?7600:board?6400:2100,()=>leave(s,'finish'));
   }
 
   function turn(s) {
@@ -73,6 +93,14 @@ export function createParlor(ctx,saved) {
   function play(s) {
     s.phase='play';
     s.view.sit();
+    if (s.arcade) {
+      const round=s.arcade;
+      const live=()=>s.arcade===round && !s.leaving && valid(s);
+      s.view.play(live,()=>{
+        if (live() && s.phase==='play' && round.done) finish(s);
+      });
+      return;
+    }
     if (s.board) {
       later(s,fast?390:1050,()=>turn(s));
       return;
@@ -104,23 +132,28 @@ export function createParlor(ctx,saved) {
   }
 
   function start(kind,origin='manual') {
+    // The hall is a local picker, never a game id in chat or in a save.
+    const browse=kind==='hall' && origin==='manual';
+    if (browse) kind=prefs.arcade?.last.kind || 'fishing';
+    if (kind==='shuffle' && origin==='manual') kind=pickArcade(prefs.arcade?.last.kind,random);
     if (!isParlor(kind)) return 'invalid';
     if (scene || ctx.blocked()) return 'busy';
     const actors=ctx.roles();
-    if (!actors.length || (actors.length!==2 && isBoard(kind))) return 'need_pair';
-    const first=actors.find(r=>r!==prefs.last?.first) || actors[0];
+    if (!actors.length || (actors.length!==2 && needsPair(kind))) return 'need_pair';
+    const first=isArcade(kind)?'host':actors.find(r=>r!==prefs.last?.first) || actors[0];
     const seats=[first,...actors.filter(r=>r!==first)];
     // The two doors in a furnished home leave a five-cell-wide interior.
-    const site=meeting(ctx,{furniture:true,gaps:[5,4,3]},first,seats[1] || first);
+    const site=meeting(ctx,table,first,seats[1] || first);
     if (!site) return 'no_table';
     const [a,b]=site.targets, f=ctx.field();
     const targets=site.targets.slice(0,seats.length);
     const x=(f.colToX(a.col)+f.colToX(b.col))/2, y=f.tierTopY(a.row-1);
-    const s=scene={kind,origin,phase:'invite',seats,x,y,timers:new Set(),
+    const s=scene={kind,origin,phase:'invite',browse,seats,x,y,timers:new Set(),
+      lastCabinet:prefs.arcade?.last.kind,
       width:Math.min(3.35,b.col-a.col-1.68)*f.cellSize,
-      board:isBoard(kind)?createBoard(kind):null,variant:channel,fast};
+      board:isBoard(kind)?createBoard(kind):null,arcade:!browse && isArcade(kind)?createArcade(kind,random):null,variant:channel,fast};
     for (const r of seats) ctx.free(r);
-    s.view=ctx.view(s);
+    s.view=ctx.view(s,control);
     s.view.invite();
     const pending=new Set(targets);
     const fail=()=>{
@@ -142,7 +175,8 @@ export function createParlor(ctx,saved) {
               const p=ctx.point(role);
               if (Math.hypot(p.x-f.colToX(col),p.y-y)>f.cellSize*.36) return fail();
             }
-            play(s);
+            if (s.view.arrive) s.view.arrive();
+            else play(s);
           },
         });
       }
@@ -154,27 +188,62 @@ export function createParlor(ctx,saved) {
     if (scene) { valid(scene); return; }
     if (!prefs.auto || !ctx.enabled() || ctx.now()<nextAt || ctx.roles().length!==2 || !ctx.idle()) return;
     nextAt=ctx.now()+10000;
-    if (start(nextKind,'auto')==='started') {
-      nextKind={four:'tv',tv:'gomoku',gomoku:'record',record:'four'}[nextKind];
-    }
+    const choices=Object.keys(PARLOR).filter(kind=>kind!==previousKind);
+    const nextKind=choices[Math.floor(random()*choices.length)];
+    if (start(nextKind,'auto')==='started') previousKind=nextKind;
   }
-  function control(id) {
+  // The seats stay reserved while walking between machines. A recall, role
+  // change or world teardown still calls stop() directly, even mid-transition.
+  function leave(s,target) {
+    if (!s.view.depart || !s.view.projecting) return stop(target);
+    if (s.leaving) return;
+    s.leaving=true;
+    for (const id of s.timers) ctx.cancel(id);
+    s.timers.clear();
+    s.view.depart(target,()=>{
+      if (!valid(s)) return;
+      if (target!=='hall' && target!=='rematch') return stop(target);
+      s.leaving=false;
+      s.phase='walk';
+      s.origin='manual';
+      s.browse=target==='hall';
+      s.arcade=s.browse?null:createArcade(s.kind,random);
+      s.view.arrive();
+    });
+  }
+  function control(id,kind) {
     const s=scene;
     if (!s || !valid(s)) return;
-    if (id==='stop') return stop();
+    if (id==='stop') return leave(s,'interrupt');
+    if (s.leaving) return;
+    if (id==='insert' && s.phase==='walk' && s.view.projecting && isArcade(kind)) {
+      if (!s.browse && s.kind!==kind) return;
+      s.kind=kind;
+      s.browse=false;
+      s.arcade ||= createArcade(kind,random);
+      return play(s);
+    }
+    if (id==='hall' && s.arcade && ['play','finish'].includes(s.phase)) return leave(s,'hall');
     if (id==='speed' && s.board) {
       fast=s.fast=!fast;
       s.view.speed();
     }
     if (id==='zoom' && ['play','finish'].includes(s.phase)) s.view.zoom();
     if (id==='channel' && s.kind==='tv' && s.phase==='play') flip(s);
-    if (id==='rematch' && s.board && s.phase==='finish') {
+    if (id==='rematch' && (s.board || s.arcade) && s.phase==='finish') {
+      if (s.arcade && s.view.depart) return leave(s,'rematch');
       stop('switch');
-      if (start(s.kind)!=='started') ctx.notice('棋桌先收起来了，等有空地再约一局。');
+      if (start(s.kind)!=='started') ctx.notice('等有空地再约一局吧。');
     }
   }
   return {start,step,stop,control,status,snapshot,
+    key(e){return !!(scene?.arcade || scene?.browse) && scene.view.key(e);},
+    canSeat(){
+      const [first,second]=ctx.roles();
+      return !!second && !!meeting(ctx,table,first,second);
+    },
     get busy() {return !!scene;},
+    get projecting() {return !!scene?.view.projecting || (!!scene?.arcade && ['play','finish'].includes(scene.phase));},
     toggle() { prefs.auto=!prefs.auto;ctx.save(); },
   };
 }

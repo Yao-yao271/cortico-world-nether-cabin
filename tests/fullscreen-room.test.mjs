@@ -54,6 +54,12 @@ async function setup(t,extra={}) {
 test('fullscreen uses one owner and one visit, old tabs cannot replace, minimize or save over it',async t=>{
   const {world,windows,open,origin,launches,call,attach}=await setup(t);
   assert.equal((await fetch(origin+'/cabin-fullscreen')).status,403);
+  const stale=await fetch(origin+'/cabin-fullscreen',{headers:{'sec-fetch-dest':'document'}});
+  assert.equal(stale.status,403);
+  assert.match(stale.headers.get('content-type'),/^text\/html/);
+  const html=await stale.text();
+  assert.match(html,/这扇门已关闭/);
+  assert.doesNotMatch(html,/cabin-token|cabin-visit/);
   assert.equal((await world.open({fullscreen:true,launch:false})).opened,false);
   assert.equal(launches.length,0);
   const result=await Promise.all([open(),open()]);

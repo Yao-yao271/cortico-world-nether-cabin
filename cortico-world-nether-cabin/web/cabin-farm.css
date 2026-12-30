@@ -1,0 +1,62 @@
+/* This layer belongs to the scrolling ground. All sprite sizes use the
+   landscape's low-resolution pixel, labels stay legible independently. */
+.farm-yard { position:absolute;left:0;right:0;pointer-events:none; }
+.farm-yard .farm-lot { position:absolute;bottom:-1em;translate:-50% 0; }
+.farm-yard .farm-lot canvas {
+  display:block;position:absolute;bottom:0;width:100%;height:100%;image-rendering:pixelated;pointer-events:none;
+}
+.farm-yard .farm-lot canvas[hidden] { display:none; }
+.farm-yard .farm-shop { width:64em;height:72em; }
+.farm-yard .farm-guard { width:48em;height:66em; }
+.farm-yard .farm-bed { width:96em;height:48em; }
+.farm-rain canvas { filter:brightness(.9); }
+.farm-night canvas { filter:brightness(.72) saturate(.84) hue-rotate(-5deg); }
+.farm-night .farm-shop::after {
+  content:'';position:absolute;left:-11em;bottom:9em;width:33em;height:33em;
+  background:radial-gradient(circle,#fff9ac 0 8%,#ffb2359e 18%,#ff9a2f42 38%,transparent 68%);
+}
+.farm-yard .farm-leaves { transform-origin:center 83%;animation:farm-sway 4.6s ease-in-out infinite alternate; }
+.farm-yard .farm-lot:nth-child(even) .farm-leaves { animation-delay:-2.7s; }
+@keyframes farm-sway { from { transform:skewX(1deg); } to { transform:skewX(-4deg); } }
+.farm-yard .farm-action {
+  --lift:var(--farm-lift);
+  position:absolute;bottom:var(--lift);left:50%;translate:-50% 0;white-space:nowrap;
+  min-height:0;border:1px solid #e7ad65;border-radius:2px;padding:4px 9px;
+  font:700 13px/1.3 "Microsoft YaHei UI",sans-serif;color:#ffedbe;
+  background:#55312a;box-shadow:0 0 0 2px #342334,0 4px 0 1px #34233488;
+  pointer-events:auto;cursor:pointer;
+}
+.farm-yard .farm-shop .farm-action { --lift:max(var(--farm-lift),var(--stall-height)); }
+.farm-yard .farm-action[data-farm^="water-"] { background:#1e4556;border-color:#73dbe1;color:#c9f9f7; }
+.farm-yard .farm-action[data-farm^="harvest-"] { background:#2c5639;border-color:#bfee77;color:#fff09d; }
+.farm-yard .farm-action:enabled::before {
+  content:'';position:absolute;left:calc(50% - 5px);bottom:-6px;border:5px solid transparent;
+  border-bottom:0;border-top-color:#342334;
+}
+/* The label and the soil beneath it are one button. No duplicate tab stop. */
+.farm-yard .farm-action:enabled::after {
+  content:'';position:absolute;left:50%;top:100%;translate:-50% 0;width:var(--plot-width);height:var(--lift);
+}
+.farm-yard .farm-shop .farm-action:enabled::after { width:var(--stall-width); }
+.farm-yard .farm-action:disabled { pointer-events:none;opacity:1;color:#f1fbb9;border-color:#c8d68f;background:#303a2e; }
+.farm-yard .farm-action:disabled::after {
+  content:'';position:absolute;bottom:0;left:0;width:var(--sprout);height:3px;background:#a1ec69;
+}
+.farm-yard .farm-action:enabled:is(:hover,:focus-visible) { filter:brightness(1.18);outline:2px solid #fff4b3; }
+.farm-yard .farm-lot:has(.farm-action:enabled:hover) canvas { filter:brightness(1.1); }
+.farm-burst { position:absolute;bottom:0;left:50%;pointer-events:none; }
+.farm-spray,.farm-spray>* { position:absolute;left:0;top:0;pointer-events:none; }
+.farm-spray canvas { image-rendering:pixelated; }
+.farm-spray i { background:#a4faff;box-shadow:inset -2px -2px #52c4ec,0 2px #204e80; }
+.farm-spray i:nth-of-type(3n) { background:#fff; }
+.farm-burst i { position:absolute;display:block;width:2em;height:3em;box-shadow:0 1em 0 #334b60a6; }
+.farm-burst .farm-pivot { position:absolute; }
+.farm-burst canvas.farm-can { position:absolute;display:block;image-rendering:pixelated;width:29em;height:21em;left:-24em;top:-11em;transform-origin:24em 11em; }
+#stage-root:is(.trip-editor,.trip-working,.trip-transition) .farm-action { pointer-events:none; }
+@media (max-width:780px) {
+  .farm-yard .farm-action { padding:3px 6px;font-size:11px; }
+}
+@media (max-width:440px) {
+  .farm-yard .farm-action { padding:3px;font-size:10px; }
+}
+@media (prefers-reduced-motion:reduce) { .farm-yard .farm-leaves { animation:none; } }
